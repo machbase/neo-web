@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Modal, Combobox } from '@/design-system/components';
+import { Modal, Combobox, type ComboboxOption } from '@/design-system/components';
 import { useEffect, useState } from 'react';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TIME_FORMAT_LIST } from '@/assets/ts/timeFormat';
@@ -11,13 +11,17 @@ export interface TimeZoneModalProps {
     onClose: ({ timeFormat, timeZone }: { timeFormat: string; timeZone: string }) => void;
     formatInitValue: string;
     zoneInitValue: string;
+    /** Offered before the lists. */
+    formats?: ComboboxOption[];
+    zones?: ComboboxOption[];
+    className?: string;
 }
 
 // The dropdowns open in a portal, so each option carries a feature-qualified test ID keyed by its value.
 const FORMAT_OPTIONS = TIME_FORMAT_LIST.map((aOption) => ({ ...aOption, testId: `time-format-${encodeURIComponent(aOption.value)}` }));
 const ZONE_OPTIONS = IANA_TIMEZONES.map((aOption) => ({ ...aOption, testId: `time-zone-${encodeURIComponent(aOption.value)}` }));
 
-export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 15:04:05', zoneInitValue = 'LOCAL' }: TimeZoneModalProps) => {
+export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 15:04:05', zoneInitValue = 'LOCAL', formats, zones, className }: TimeZoneModalProps) => {
     const { t } = useTranslation();
     const [sTimeFormat, setTimeFormat] = useState(formatInitValue ?? '2006-01-02 15:04:05');
     const [sTimeZone, setTimeZone] = useState(zoneInitValue ?? 'LOCAL');
@@ -38,7 +42,7 @@ export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 1
     };
 
     return (
-        <Modal.Root isOpen={isOpen} onClose={handleClose} data-testid="time-format-modal">
+        <Modal.Root isOpen={isOpen} onClose={handleClose} className={className} data-testid="time-format-modal">
             <Modal.Header>
                 <Modal.Title>
                     <RiTimeZoneLine size={16} />
@@ -47,14 +51,14 @@ export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 1
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
-                <Combobox.Root label={t('timezone.format.label')} labelPosition="left" options={FORMAT_OPTIONS} value={sTimeFormat} onChange={setTimeFormat} placeholder={t('timezone.format-placeholder.label')}>
+                <Combobox.Root label={t('timezone.format.label')} labelPosition="left" options={formats ? [...formats, ...FORMAT_OPTIONS] : FORMAT_OPTIONS} value={sTimeFormat} onChange={setTimeFormat} placeholder={t('timezone.format-placeholder.label')}>
                     <Combobox.Input data-testid="format" />
                     <Combobox.Trigger icon={<VscChevronDown size={14} />} />
                     <Combobox.Dropdown>
                         <Combobox.List />
                     </Combobox.Dropdown>
                 </Combobox.Root>
-                <Combobox.Root label={t('timezone.zone.label')} labelPosition="left" options={ZONE_OPTIONS} value={sTimeZone} onChange={setTimeZone} placeholder={t('timezone.zone-placeholder.label')}>
+                <Combobox.Root label={t('timezone.zone.label')} labelPosition="left" options={zones ? [...zones, ...ZONE_OPTIONS] : ZONE_OPTIONS} value={sTimeZone} onChange={setTimeZone} placeholder={t('timezone.zone-placeholder.label')}>
                     <Combobox.Input data-testid="zone" />
                     <Combobox.Trigger icon={<VscChevronDown size={14} />} />
                     <Combobox.Dropdown>

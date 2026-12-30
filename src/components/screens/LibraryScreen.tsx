@@ -12,7 +12,7 @@ import { gLibraryAsk } from '@/recoil/library';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
-import { AddDocumentModal, useOpenSqlEditor } from './library/AddDocumentModal';
+import { AddDocumentModal } from './library/AddDocumentModal';
 import { ConflictModal, DeleteModal, NewerModal, type Conflict } from './library/DocumentDialogs';
 import { DocumentEditor } from './library/DocumentEditor';
 import { isParted } from './library/documentParts';
@@ -25,6 +25,7 @@ import { useDocument } from './library/useDocument';
 import { useLibrary, usePutRow } from './library/useLibrary';
 import { useOpenDocument } from './library/useOpenDocument';
 import { useRename } from './library/useRename';
+import { useNewDocument } from './library/useNewDocument';
 import { useSaveDraft } from './library/useSaveDraft';
 import { workspaceFailureText } from './library/workspaceFailure';
 import { VersionChanges } from './library/VersionChanges';
@@ -77,13 +78,13 @@ export const LibraryScreen = () => {
     const doc = useDocument(currentId, sSummary);
     const putRow = usePutRow();
     const openDocument = useOpenDocument();
-    const openSqlEditor = useOpenSqlEditor();
+    const blank = useNewDocument();
     const [sDialog, setDialog] = useState<{ kind: 'add' } | { kind: 'delete' | 'move'; id: string } | { kind: 'export'; id: string; source: ExportSource }>();
     const [sConflict, setConflict] = useState<Conflict>();
     const [sLook, setLook] = useState<{ id: string; look: Look }>({ id: '', look: 'content' });
     const [sHasVersions, setHasVersions] = useState(false);
     const [sSizes, setSizes] = useState<(string | number)[]>(['42%', '58%']);
-    const { runs, ...runner } = useDocRuns();
+    const { runs, times, ...runner } = useDocRuns();
     const sDraft = useDraft(currentId);
     const sIsActive = useActiveTabKind() === 'library';
     // the documents a version is being made of: a ref, for what is pressed in a notification of an earlier render
@@ -201,6 +202,7 @@ export const LibraryScreen = () => {
             {aHeader}
             {aBody}
             {sDialog?.kind === 'add' ? <AddDocumentModal onClose={() => setDialog(undefined)} /> : null}
+            {blank.dialog}
         </Screen.Root>
     );
 
@@ -222,11 +224,14 @@ export const LibraryScreen = () => {
                 title={t('workspace.library.empty.title')}
                 actions={
                     <>
-                        <Button size="sm" className={styles.action} icon={<LuPlus size={15} />} onClick={() => setDialog({ kind: 'add' })} data-testid="library-empty-add">
-                            {t('group-widget.add.label')}
+                        <Button size="sm" className={styles.action} icon={<LuPlus size={15} />} disabled={blank.isBusy} onClick={() => void blank.create('sql')} data-testid="library-empty-sql">
+                            {t('workspace.library.new.kind.label', { kind: 'SQL' })}
                         </Button>
-                        <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} onClick={openSqlEditor}>
-                            {t('workspace.open-sql.label')}
+                        <Button size="sm" className={styles.action} icon={<LuPlus size={15} />} disabled={blank.isBusy} onClick={() => void blank.create('tql')} data-testid="library-empty-tql">
+                            {t('workspace.library.new.kind.label', { kind: 'TQL' })}
+                        </Button>
+                        <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} onClick={() => setDialog({ kind: 'add' })} data-testid="library-empty-add">
+                            {t('workspace.library.new.more.label')}
                         </Button>
                     </>
                 }
@@ -512,6 +517,7 @@ export const LibraryScreen = () => {
                         text={sText}
                         onChange={(aText) => changeDraft({ id: view.id, version: view.version, content: latest }, aText)}
                         run={runs[currentId]}
+                        time={times[currentId]}
                         runs={runner}
                         onExport={(aSource) => setDialog({ kind: 'export', id: view.id, source: { ...aSource, name: exportName(view.name) } })}
                         sizes={sSizes}

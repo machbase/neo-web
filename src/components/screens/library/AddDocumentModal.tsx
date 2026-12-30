@@ -9,9 +9,10 @@ import { isBoardSaved } from '@/utils/boardSaveStatus';
 import icons from '@/utils/icons';
 import { formatCount } from '../history/historyModel';
 import { docLinkOf } from './docTab';
-import { canSaveTab, suggestName, tabSummary } from './documentKinds';
+import { canSaveTab, kindIcon, kindName, NEW_KINDS, suggestName, tabSummary } from './documentKinds';
 import { AddDocumentDialog, useAddDocument, type AddSource } from './useAddDocument';
 import { useLibrary } from './useLibrary';
+import { useNewDocument } from './useNewDocument';
 import dialog from '../shared/Dialog.module.scss';
 import list from '../shared/PickList.module.scss';
 import styles from './AddDocumentModal.module.scss';
@@ -57,7 +58,7 @@ const tabRow = (aTab: GBoardListType, t: TFunction): Row => {
 };
 
 /**
- * Adds an open tab to My workspace. One is picked from a list, and its name with it. A name that is there already
+ * Adds to My workspace: a blank document of a kind, or an open tab. A tab is picked from a list, and its name with it. A name that is there already
  * takes it as that document's next version.
  */
 export const AddDocumentModal = ({ workspace, onClose }: { /** The workspace it is offered. */ workspace?: string; onClose: () => void }) => {
@@ -72,6 +73,8 @@ export const AddDocumentModal = ({ workspace, onClose }: { /** The workspace it 
     const [sPicked, setPicked] = useState<Row | undefined>(() => sTabs.find((aRow) => aRow.key === read.getSelectedTabId()) ?? sTabs[0]);
     const [sQuery, setQuery] = useState('');
     const add = useAddDocument({ source: sPicked, workspace, onClose });
+
+    const blank = useNewDocument(onClose);
 
     const choose = (aRow: Row | undefined) => {
         setPicked(aRow);
@@ -136,8 +139,27 @@ export const AddDocumentModal = ({ workspace, onClose }: { /** The workspace it 
             </p>
         );
 
+    if (blank.dialog) return blank.dialog;
     return (
         <AddDocumentDialog add={add} isWide onClose={onClose} className={list.dialog} ground={dialog.ground}>
+            <section className={styles.blank} aria-label={t('workspace.library.new.blank.title')}>
+                <h4>{t('workspace.library.new.blank.title')}</h4>
+                <div>
+                    {NEW_KINDS.map((aKind) => (
+                        <button
+                            key={aKind}
+                            type="button"
+                            disabled={blank.isBusy || add.isSaving}
+                            onClick={() => void blank.create(aKind, add.choice.isNew ? workspace : add.choice.value)}
+                            data-testid={`library-new-${aKind}`}
+                        >
+                            <i aria-hidden>{icons(kindIcon(aKind))}</i>
+                            {kindName(aKind, t)}
+                        </button>
+                    ))}
+                </div>
+            </section>
+            <h4 className={styles.tabs}>{t('workspace.library.add.tabs.label')}</h4>
             <div className={list.head}>
                 <label className={list.search}>
                     <LuSearch size={16} aria-hidden />
@@ -152,7 +174,7 @@ export const AddDocumentModal = ({ workspace, onClose }: { /** The workspace it 
                 </label>
             </div>
             <div
-                className={`${list.list} ${styles.list}`}
+                className={`${list.list} ${styles.list} ${sTabs.length ? '' : styles.none}`}
                 role="radiogroup"
                 aria-label={t('workspace.library.add.tabs.label')}
                 ref={sListRef}

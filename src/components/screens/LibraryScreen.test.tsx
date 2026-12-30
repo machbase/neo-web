@@ -562,6 +562,54 @@ it('with no tab to add, leads to where one starts: the SQL editor, or Stages', a
     expect(screen.queryByTestId('library-add-modal')).toBeNull();
 });
 
+describe('a blank document', () => {
+    const made = (aName: string, aKind: string, aWorkspace: string) => ({ ...view(1, ''), id: 'new', name: aName, kind: aKind, workspace: aWorkspace });
+    beforeEach(() => {
+        mock(createWorkspaceDoc).mockImplementation(async (aName: string, aKind: string, _content: string, aWorkspace: string) => {
+            const sNew = made(aName, aKind, aWorkspace);
+            mock(getWorkspaceDoc).mockResolvedValue(good(sNew));
+            return good(sNew);
+        });
+    });
+
+    it('is made and opened from the menu, once, with a name of its own in its workspace', async () => {
+        const sHere = { ...doc(1), id: 'd2', name: 'Untitled.sql', workspace: 'w2' };
+        mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), sHere], [{ id: 'default' }, { id: 'w2', name: 'Line A' }]));
+        await show();
+        await click('library-workspace-menu-w2');
+        const sItem = screen.getByTestId('library-menu-new-sql');
+        await act(async () => {
+            fireEvent.click(sItem);
+            fireEvent.click(sItem);
+        });
+        expect(mock(createWorkspaceDoc).mock.calls.map((aCall) => aCall.slice(0, 4))).toEqual([['Untitled 2.sql', 'sql', '', 'w2']]);
+        expect(screen.getByRole('heading', { name: 'Untitled 2.sql' })).toBeInTheDocument();
+        expect(screen.getByTestId('editor')).toHaveValue('');
+    });
+
+    it('is made in the add dialog, in the workspace picked there; a CSV starts as text', async () => {
+        mock(listWorkspaceDocs).mockResolvedValue(listed([]));
+        await show();
+        await click('library-empty-add');
+        await click('library-new-csv');
+        expect(mock(createWorkspaceDoc).mock.calls[0].slice(0, 4)).toEqual(['Untitled.csv', 'csv', '', 'default']);
+        expect(screen.queryByTestId('library-add-modal')).toBeNull();
+        expect(screen.getByTestId('editor')).toHaveValue('');
+    });
+
+    it('is tried again where the first save stopped', async () => {
+        mock(listWorkspaceDocs).mockResolvedValue(listed([]));
+        const setup = { steps: ['ok', 'fail', 'wait', 'wait', 'wait'].map((state) => ({ state, ms: 0 })), failure: { at: 1, cause: 'refused', reason: 'disk is full', diffs: [] } };
+        mock(createWorkspaceDoc).mockResolvedValueOnce({ ...bad('failed'), setup });
+        await show();
+        await click('library-empty-tql');
+        expect(screen.getByTestId('library-setup-modal')).toHaveTextContent('disk is full');
+        await click('library-setup-retry');
+        expect(screen.queryByTestId('library-setup-modal')).toBeNull();
+        expect(mock(createWorkspaceDoc).mock.calls[1].slice(0, 4)).toEqual(['Untitled.tql', 'tql', '', 'default']);
+    });
+});
+
 describe("a document's tab", () => {
     const TAB = { ...SQL_TAB, name: 'daily.sql', code: 'SELECT 9;', savedCode: 'SELECT 2;', templateKey: 'workspace:d1@2' };
     const Editor = () => {
@@ -801,6 +849,13 @@ describe('a document run where it is shown', () => {
     const refused = { status: 200, data: { success: false, reason: 'no such table' } };
     const STAGE = { stage: 'SYS.OUTS', name: 'OUTS', canRead: true, canWrite: true, comment: '', folder: '/out' };
     beforeEach(() => mock(postSplitter).mockResolvedValue({ success: true, data: { statements: [statement('SELECT 1', 1), statement('SELECT 2', 2)] } }));
+    const setTime = async (aZone: string) => {
+        await click('library-time');
+        fireEvent.focus(screen.getByTestId('zone'));
+        fireEvent.change(screen.getByTestId('zone'), { target: { value: aZone } });
+        await click(`time-zone-${aZone}`);
+        await click('apply');
+    };
     const grid = () => screen.getByTestId('grid').textContent;
 
     it('shows what its statement answered, and stops at the first that fails', async () => {
@@ -834,6 +889,39 @@ describe('a document run where it is shown', () => {
         expect(grid()!.split('|').slice(1)).toEqual(Array.from({ length: 203 }, (_, i) => String(i)));
         expect(screen.queryByTestId('sql-more-failed')).toBeNull();
         expect(getTqlChart).toHaveBeenCalledTimes(3);
+    });
+
+    it('writes its times as set, from the next run on, and the rows after and the file as it was run', async () => {
+        const script = (aCall: number) => mock(getTqlChart).mock.calls[aCall][0];
+        const many = Array.from({ length: 200 }, (_, i) => [i]);
+        mock(getTqlChart).mockReset().mockResolvedValue(table(many));
+        await show();
+        await click('library-run');
+        expect(script(0)).toContain("tz('LOCAL')");
+        await setTime('UTC');
+        expect(getTqlChart).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('library-time')).toHaveTextContent('UTC');
+        expect(screen.getByTestId('library-result')).toHaveTextContent('The time setting changed.');
+        await click('grid');
+        expect(script(1)).toContain("tz('LOCAL')");
+        await click('library-run');
+        expect(script(2)).toContain("JSON(timeformat('2006-01-02 15:04:05.999999999'), tz('UTC'))");
+        expect(screen.getByTestId('library-result')).not.toHaveTextContent('The time setting changed.');
+    });
+
+    it('leaves a script as it is until a time is set, and says when its output takes none', async () => {
+        const tql = { name: 'a.tql', kind: 'tql' };
+        mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(1), ...tql }]));
+        mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(1, 'FAKE(linspace(0,1,2))\nJSON()'), ...tql }));
+        mock(getTqlChart).mockReset().mockResolvedValue(table([[7]]));
+        await show();
+        await click('library-run');
+        await setTime('UTC');
+        await click('library-run');
+        fireEvent.change(screen.getByTestId('editor'), { target: { value: 'FAKE(linspace(0,1,2))\nCHART()' } });
+        await click('library-run');
+        expect(mock(getTqlChart).mock.calls.map(([aScript]) => aScript.split('\n')[1])).toEqual(['JSON()', "JSON(tz('UTC'))", 'CHART()']);
+        expect(screen.getByTestId('library-result')).toHaveTextContent('The time setting is not used');
     });
 
     it('keeps its result while another document is looked at', async () => {

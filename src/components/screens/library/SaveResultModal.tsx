@@ -14,7 +14,8 @@ import { useFileActions } from '../stages/useFileActions';
 import { DocumentDialog } from './DocumentDialog';
 import { downloadText, sameNames, tableText } from './tableText';
 import type { TableData } from './tqlOutput';
-import { TIME_FORMAT, TIME_ZONE } from './useDocRuns';
+import type { TimeSetting } from './tqlTime';
+import { SQL_TIME } from './useDocRuns';
 import dialog from '../shared/Dialog.module.scss';
 import styles from './SaveResultModal.module.scss';
 
@@ -25,6 +26,8 @@ export interface ExportSource {
     table: TableData;
     /** The query they came from: the server can make the file of it. */
     statement?: STATEMENT_TYPE;
+    /** How the query's times are written. */
+    time?: TimeSetting;
 }
 
 type Place = 'stage' | 'computer';
@@ -43,7 +46,7 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
     const { t } = useTranslation();
     const sId = useId();
     const { showInStages } = useFileActions();
-    const { statement, table } = source;
+    const { statement, table, time = SQL_TIME } = source;
     const sIsForStage = !!statement && canCopy(statement);
     const [sPlace, setPlace] = useState<Place>(sIsForStage ? 'stage' : 'computer');
     const [sFormat, setFormat] = useState<ExportFormat>(EXPORT_FORMATS[sIsForStage ? 0 : 1]);
@@ -115,8 +118,8 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
                 const sUrl = sqlCsvDownloadUrl({
                     aUrl: `${window.location.origin}/web/api/tql-exec`,
                     aSql: statement.text,
-                    aTimeFormat: TIME_FORMAT,
-                    aTimeZone: TIME_ZONE,
+                    aTimeFormat: time.format,
+                    aTimeZone: time.zone,
                     aToken: localStorage.getItem('accessToken'),
                     env: statement.env,
                 });

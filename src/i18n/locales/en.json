@@ -10149,7 +10149,7 @@
                     "success": "Added {{name}} to My workspace."
                 },
                 "empty": {
-                    "body": "Add an open tab to keep it here with its versions."
+                    "body": "Create a SQL or TQL document and run it here, or add an open tab. A version is kept each time you save."
                 }
             },
             "tab-panels": {
@@ -10566,9 +10566,6 @@
                 "menu": {
                     "aria-label": "{{name}} menu"
                 },
-                "add-document": {
-                    "label": "Add document"
-                },
                 "add-here": {
                     "tooltip": "Add a document to this workspace"
                 },
@@ -10909,6 +10906,40 @@
                 },
                 "reason": {
                     "label": "{{reason}}"
+                }
+            },
+            "new": {
+                "name": {
+                    "label": "Untitled"
+                },
+                "kind": {
+                    "label": "New {{kind}}"
+                },
+                "blank": {
+                    "title": "Create a blank document"
+                },
+                "more": {
+                    "label": "Other formats, open tabs"
+                },
+                "create": {
+                    "error": "Could not create the document: {{reason}}"
+                }
+            },
+            "time": {
+                "as-script": {
+                    "label": "As the script says"
+                },
+                "unset": {
+                    "label": "Times as in the script"
+                },
+                "format-only": {
+                    "label": "Time format set"
+                },
+                "changed": {
+                    "message": "The time setting changed. Run again to see it."
+                },
+                "unused": {
+                    "message": "The time setting is not used: this script's output (a chart, HTML …) does not take one."
                 }
             }
         },

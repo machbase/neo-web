@@ -10125,7 +10125,7 @@
                     "success": "내 작업 공간에 추가했습니다: {{name}}"
                 },
                 "empty": {
-                    "body": "열려 있는 탭을 추가하면 버전과 함께 여기에 남습니다."
+                    "body": "SQL이나 TQL 문서를 만들어 여기서 바로 실행하거나, 열려 있는 탭을 추가하세요. 저장할 때마다 버전이 남습니다."
                 }
             },
             "tab-panels": {
@@ -10529,9 +10529,6 @@
                 "menu": {
                     "aria-label": "{{name}} 메뉴"
                 },
-                "add-document": {
-                    "label": "문서 추가"
-                },
                 "add-here": {
                     "tooltip": "이 작업 공간에 문서 추가"
                 },
@@ -10872,6 +10869,40 @@
                 },
                 "reason": {
                     "label": "{{reason}}"
+                }
+            },
+            "new": {
+                "name": {
+                    "label": "새 문서"
+                },
+                "kind": {
+                    "label": "새 {{kind}}"
+                },
+                "blank": {
+                    "title": "빈 문서 만들기"
+                },
+                "more": {
+                    "label": "다른 형식, 열린 탭"
+                },
+                "create": {
+                    "error": "문서를 만들지 못했습니다: {{reason}}"
+                }
+            },
+            "time": {
+                "as-script": {
+                    "label": "스크립트에 적힌 대로"
+                },
+                "unset": {
+                    "label": "시간: 스크립트대로"
+                },
+                "format-only": {
+                    "label": "시간 형식 지정됨"
+                },
+                "changed": {
+                    "message": "시간 설정을 바꿨습니다. 다시 실행하면 적용됩니다."
+                },
+                "unused": {
+                    "message": "이 스크립트의 출력(차트, HTML 등)에는 시간 설정이 적용되지 않습니다."
                 }
             }
         },

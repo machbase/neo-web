@@ -18,6 +18,9 @@ const TEXT_LANGUAGES: Readonly<Record<EditableTextKind, string>> = {
     js: 'jsh',
 };
 
+/** The kinds a document can be started as: those that are written where they are shown. */
+export const NEW_KINDS = Object.keys(TEXT_LANGUAGES);
+
 /** The kinds an open tab can be saved as: every kind an editor opens. */
 const TAB_KINDS: ReadonlySet<string> = new Set(EDITABLE_FILE_EXTENSIONS);
 

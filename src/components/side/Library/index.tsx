@@ -8,6 +8,7 @@ import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
 import { recordDocument } from '@/components/screens/library/recentDocument';
 import { useShowDocument } from '@/components/screens/library/useDocTab';
 import { useLibrary, workspaceName } from '@/components/screens/library/useLibrary';
+import { useNewDocument } from '@/components/screens/library/useNewDocument';
 import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
 import { workspaceFailureText } from '@/components/screens/library/workspaceFailure';
 import { MoveDocumentModal, WorkspaceDeleteModal, WorkspaceNameModal } from '@/components/screens/library/WorkspaceDialogs';
@@ -52,6 +53,7 @@ export const LibrarySide = () => {
     const [sMenu, setMenu] = useState<OpenMenu>();
     const [sDialog, setDialog] = useState<OpenDialog>();
     const [sCreated, setCreated] = useState('');
+    const blank = useNewDocument();
 
     useEffect(() => {
         void reload();
@@ -147,10 +149,19 @@ export const LibrarySide = () => {
         }
         const sIn = aMenu.kind === 'workspace' ? aMenu.workspace : undefined;
         const sAdd = (
-            <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'add', workspace: sIn?.id ?? currentWorkspace }))} data-testid="library-menu-add">
-                <LuFilePlus2 size={14} />
-                <span>{t('workspace.library.workspace.add-document.label')}</span>
-            </ContextMenu.Item>
+            <>
+                {['sql', 'tql'].map((aKind) => (
+                    <ContextMenu.Item key={aKind} onClick={fromMenu(() => void blank.create(aKind, sIn?.id))} data-testid={`library-menu-new-${aKind}`}>
+                        {icons(kindIcon(aKind))}
+                        <span>{t('workspace.library.new.kind.label', { kind: kindName(aKind, t) })}</span>
+                    </ContextMenu.Item>
+                ))}
+                <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'add', workspace: sIn?.id ?? currentWorkspace }))} data-testid="library-menu-add">
+                    <LuFilePlus2 size={14} />
+                    <span>{t('workspace.library.new.more.label')}</span>
+                </ContextMenu.Item>
+                <hr className={styles.rule} />
+            </>
         );
         if (!sIn)
             return (
@@ -184,7 +195,7 @@ export const LibrarySide = () => {
 
     const close = () => setDialog(undefined);
     const dialog = () => {
-        if (!sDialog) return null;
+        if (!sDialog) return blank.dialog;
         if (sDialog.kind === 'add') return <AddDocumentModal workspace={sDialog.workspace} onClose={close} />;
         if (sDialog.kind === 'name') return <WorkspaceNameModal workspace={sDialog.workspace} onClose={close} onCreated={setCreated} />;
         if (sDialog.kind === 'delete') return <WorkspaceDeleteModal workspace={sDialog.workspace} onClose={close} />;

@@ -17,7 +17,10 @@ import { ResultTable, RunResult } from './RunResult';
 import type { ExportSource } from './SaveResultModal';
 import { Segment } from './Segment';
 import type { TableData } from './tqlOutput';
-import type { DocRun, useDocRuns } from './useDocRuns';
+import { TimeButton } from './TimeButton';
+import type { TimeSetting } from './tqlTime';
+import { SQL_TIME, TQL_TIME, type DocRun, type useDocRuns } from './useDocRuns';
+import { useIsFresh } from './useNewDocument';
 import library from './Library.module.scss';
 import styles from './DocumentEditor.module.scss';
 
@@ -31,7 +34,9 @@ export interface DocumentEditorProps {
     text: string;
     onChange: (aText: string) => void;
     run: DocRun | undefined;
-    runs: Omit<ReturnType<typeof useDocRuns>, 'runs'>;
+    /** How its runs write times, once it was set. */
+    time: TimeSetting | undefined;
+    runs: Omit<ReturnType<typeof useDocRuns>, 'runs' | 'times'>;
     onExport: (aSource: Omit<ExportSource, 'name'>) => void;
     /** How the editor and the result share the height, from document to document. */
     sizes: (string | number)[];
@@ -47,9 +52,9 @@ interface TextPaneProps extends Common {
     cursor?: React.MutableRefObject<() => LocationType | undefined>;
 }
 
-/** The editor. It takes the focus only when it is given it: a document is often looked at with the arrow keys in the list. */
+/** The editor. It takes the focus only when it is given it, or the document was just made: one is often looked at with the arrow keys in the list. */
 const TextPane = ({ view, text, onChange, onRun, cursor }: TextPaneProps) => {
-    const [sIsUsed, setIsUsed] = useState(false);
+    const [sIsUsed, setIsUsed] = useState(useIsFresh(view.id));
     const sEditor = useRef<EditorHandle | null>(null);
     if (cursor)
         cursor.current = () => {
@@ -75,11 +80,13 @@ const TextPane = ({ view, text, onChange, onRun, cursor }: TextPaneProps) => {
 const Tools = ({ children }: { children: ReactNode }) => <div className={styles.tools}>{children}</div>;
 const outlined = `${library.action} ${library.outlined}`;
 
-const Script = ({ view, text, onChange, run, runs, onExport, sizes, onSizes }: DocumentEditorProps) => {
+const Script = ({ view, text, onChange, run, time, runs, onExport, sizes, onSizes }: DocumentEditorProps) => {
     const { t } = useTranslation();
     const cursor = useRef<() => LocationType | undefined>(() => undefined);
     const sIsSql = view.kind === 'sql';
     const sIsRunning = !!run?.since;
+    const sTime = time ?? (sIsSql ? SQL_TIME : TQL_TIME);
+    const sIsTimeChanged = !!run?.time && (run.time.format !== sTime.format || run.time.zone !== sTime.zone);
     const start = (aText: string, aAt?: LocationType, aIsAll = false) => void (sIsSql ? runs.runSql(view.id, aText, aAt, aIsAll) : runs.runTql(view.id, aText));
     return (
         <>
@@ -98,6 +105,7 @@ const Script = ({ view, text, onChange, run, runs, onExport, sizes, onSizes }: D
                         {t('workspace.library.run.all.label')}
                     </Button>
                 ) : null}
+                <TimeButton time={sTime} isScript={!sIsSql} onChange={(aTime) => runs.setTime(view.id, aTime)} />
                 <span className={styles.meta}>{t(sIsSql ? 'workspace.library.run.statement.hint' : 'workspace.library.run.script.hint', { key: RUN_KEY })}</span>
             </Tools>
             <div className={styles.bench}>
@@ -109,6 +117,7 @@ const Script = ({ view, text, onChange, run, runs, onExport, sizes, onSizes }: D
                         <RunResult
                             run={run}
                             hint={RUN_KEY}
+                            isTimeChanged={sIsTimeChanged}
                             onPick={(aPart) => runs.pick(view.id, aPart)}
                             onHead={(aIsHeaded) => runs.headCsv(view.id, aIsHeaded)}
                             onMore={() => void runs.readMore(view.id)}
@@ -149,7 +158,8 @@ const useViews = () => {
 const Csv = ({ view, text, onChange, onExport }: DocumentEditorProps) => {
     const { t } = useTranslation();
     const sViews = useViews();
-    const [sView, setView] = useState<string>('table');
+    // a blank one has no table to start from
+    const [sView, setView] = useState<string>(() => (text.trim() ? 'table' : 'text'));
     const sScan = useMemo(() => scanCsv(text), [text]);
     const table = (): TableData => {
         const [sHead, ...sRest] = sScan.lines.map(({ fields }) => Array.from({ length: sScan.columns }, (_, i) => csvValue(text, fields[i])));

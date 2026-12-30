@@ -10,11 +10,15 @@ import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { getChartRequestFailureDetails } from '@/utils/fileRequestResult';
 import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, type STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { nothingRunNotice, SqlSplitHelper, type LocationType, type NothingRunNotice, type SplitItemType } from '@/utils/TQL/SqlSplitHelper';
+import { withTime, type TimeSetting } from './tqlTime';
 import { tqlOutput, type TableData, type TqlOutput } from './tqlOutput';
 
 /** A statement's times to the last digit there is, on the server's clock. */
 export const TIME_FORMAT = '2006-01-02 15:04:05.999999999';
 export const TIME_ZONE = 'LOCAL';
+export const SQL_TIME: TimeSetting = { format: TIME_FORMAT, zone: TIME_ZONE };
+/** A script says itself how it writes times, until it is told. */
+export const TQL_TIME: TimeSetting = { format: '', zone: '' };
 /** A script answers with all it made: past this the page would be out of memory before it is drawn. */
 export const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
@@ -26,6 +30,8 @@ export interface SqlPart {
     /** INSERT, CREATE …: the words it answered are all there is. */
     isMessage: boolean;
     elapsed: string;
+    /** How its times are written: the rows after these are, too. */
+    time: TimeSetting;
     /** No more rows to read. */
     isEnd: boolean;
     /** The rows after these could not be read: they are asked for again with a button. */
@@ -52,6 +58,10 @@ export interface DocRun {
     parts: readonly SqlPart[];
     picked: number;
     output?: TqlOutput;
+    /** What it was run with. */
+    time?: TimeSetting;
+    /** Its output takes no word on times: what was set is not in it. */
+    isTimeUnused?: boolean;
     elapsed?: string;
 }
 
@@ -68,6 +78,9 @@ export const useDocRuns = () => {
     const [sRuns, setRuns] = useState<Readonly<Record<string, DocRun>>>({});
     const sNow = useRef(sRuns);
     sNow.current = sRuns;
+    const [sTimes, setTimes] = useState<Readonly<Record<string, TimeSetting>>>({});
+    const sTimesNow = useRef(sTimes);
+    sTimesNow.current = sTimes;
     const sLive = useRef(new Map<string, AbortController>());
     const sReading = useRef(new Set<string>());
     useEffect(() => {
@@ -118,6 +131,7 @@ export const useDocRuns = () => {
     const runSql = useCallback(
         (aId: string, aText: string, aAt: LocationType | undefined, aIsAll: boolean) =>
             start(aId, async (aSignal, aSay) => {
+                const time = sTimesNow.current[aId] ?? SQL_TIME;
                 const sPressed = { at: Date.now(), start: performance.now() };
                 const sCut: any = await postSplitter(aText, aSignal);
                 if (aSignal.aborted) return;
@@ -130,13 +144,13 @@ export const useDocRuns = () => {
                 const sStatements = SqlSplitHelper(sAt, sAll, aIsAll) as STATEMENT_TYPE[];
                 if (!sStatements.length) return aSay((aRun) => ({ ...aRun, notice: nothingRunNotice(sAt, sAll) }));
 
-                aSay((aRun) => ({ ...BLANK, since: aRun.since, step: { at: 1, of: sStatements.length }, ignored: envDirectiveReasons(sStatements) }));
+                aSay((aRun) => ({ ...BLANK, since: aRun.since, time, step: { at: 1, of: sStatements.length }, ignored: envDirectiveReasons(sStatements) }));
                 await ensureCurrentDatabase().catch(() => undefined);
                 for (const [i, statement] of sStatements.entries()) {
                     aSay((aRun) => ({ ...aRun, step: { at: i + 1, of: sStatements.length } }));
                     const sSent = performance.now();
                     const sTimes: ResponseTimes = {};
-                    const sOutput = resolveOutputOptions(statement.env, TIME_FORMAT, TIME_ZONE);
+                    const sOutput = resolveOutputOptions(statement.env, time.format, time.zone);
                     // Not awaited: the history never holds up or fails the run.
                     const record = (aOutcome: ReturnType<typeof runOutcome> | { status: 'cancelled' }, aPhases: RunPhases) => {
                         const phases: RunPhases = { parse: i ? undefined : sSplit - sPressed.start, ...aPhases };
@@ -155,7 +169,7 @@ export const useDocRuns = () => {
                     };
                     let sAnswer: any;
                     try {
-                        sAnswer = await getTqlChart(sqlBasicFormatter(statement.text, 1, TIME_FORMAT, TIME_ZONE, SQL_EDITOR_PAGE_SIZE, statement.env), undefined, aSignal, undefined, sTimes);
+                        sAnswer = await getTqlChart(sqlBasicFormatter(statement.text, 1, time.format, time.zone, SQL_EDITOR_PAGE_SIZE, statement.env), undefined, aSignal, undefined, sTimes);
                     } catch (aError) {
                         if (aSignal.aborted) record({ status: 'cancelled' }, { execute: (sTimes.begun ?? performance.now()) - sSent });
                         throw aError;
@@ -165,7 +179,7 @@ export const useDocRuns = () => {
                     const sBody = sAnswer?.data;
                     if (!sBody?.success) {
                         record(runOutcome(statement.text, sAnswer), { execute: sDone - sSent });
-                        const sPart: SqlPart = { statement, failure: reasonOf(sAnswer), table: NO_TABLE, isMessage: false, elapsed: '', isEnd: true, pages: 1 };
+                        const sPart: SqlPart = { statement, failure: reasonOf(sAnswer), table: NO_TABLE, isMessage: false, elapsed: '', time, isEnd: true, pages: 1 };
                         return aSay((aRun) => ({ ...aRun, parts: [...aRun.parts, sPart], picked: i }));
                     }
                     record(runOutcome(statement.text, sAnswer), { execute: sBegun - sSent, receive: sDone - sBegun });
@@ -176,9 +190,10 @@ export const useDocRuns = () => {
                         table,
                         isMessage: isMessageOnly(statement.text, sData),
                         elapsed: formatElapse(sBody.elapse),
+                        time,
                         isEnd: table.rows.length < SQL_EDITOR_PAGE_SIZE,
                         pages: 1,
-                        chart: { statement, timeZone: TIME_ZONE, ...table },
+                        chart: { statement, timeZone: time.zone, ...table },
                     };
                     aSay((aRun) => ({ ...aRun, parts: [...aRun.parts, sPart], picked: i }));
                 }
@@ -189,7 +204,10 @@ export const useDocRuns = () => {
     const runTql = useCallback(
         (aId: string, aText: string) =>
             start(aId, async (aSignal, aSay, aControl) => {
-                aSay((aRun) => ({ ...BLANK, since: aRun.since, step: { at: 1, of: 1 } }));
+                const time = sTimesNow.current[aId] ?? TQL_TIME;
+                const sIsSet = !!time.format || !!time.zone;
+                const sTold = sIsSet ? withTime(aText, time) : undefined;
+                aSay((aRun) => ({ ...BLANK, since: aRun.since, time, isTimeUnused: sIsSet && sTold === undefined, step: { at: 1, of: 1 } }));
                 const sSent = performance.now();
                 let sIsTooLarge = false;
                 const onProgress = (aBytes: number) => {
@@ -198,7 +216,7 @@ export const useDocRuns = () => {
                     aControl.abort();
                 };
                 try {
-                    const sAnswer = await getTqlChart(aText, undefined, aSignal, undefined, { onProgress });
+                    const sAnswer = await getTqlChart(sTold ?? aText, undefined, aSignal, undefined, { onProgress });
                     const elapsed = `${(performance.now() - sSent).toFixed(1)} ms`;
                     aSay((aRun) => ({ ...aRun, output: tqlOutput(aText, sAnswer), elapsed }));
                 } catch (aError) {
@@ -210,6 +228,8 @@ export const useDocRuns = () => {
     );
 
     const pick = useCallback((aId: string, aPart: number) => change(aId, (aRun) => ({ ...aRun, picked: aPart })), [change]);
+    /** From the next run on. */
+    const setTime = useCallback((aId: string, aTime: TimeSetting) => setTimes((aTimes) => ({ ...aTimes, [aId]: aTime })), []);
     const headCsv = useCallback(
         (aId: string, aIsHeaded: boolean) => change(aId, (aRun) => (aRun.output?.kind === 'csv' ? { ...aRun, output: { ...aRun.output, isHeaded: aIsHeaded } } : aRun)),
         [change],
@@ -222,11 +242,11 @@ export const useDocRuns = () => {
             const sPart = sRun?.parts[sRun.picked];
             if (!sPart || sPart.isEnd || sReading.current.has(aId)) return;
             sReading.current.add(aId);
-            const { statement, table } = sPart;
+            const { statement, table, time } = sPart;
             /** Another run may have taken its place by now. */
             const put = (aNew: Partial<SqlPart>) => change(aId, (aRun) => ({ ...aRun, parts: aRun.parts.map((aPart) => (aPart.table === table ? { ...aPart, ...aNew } : aPart)) }));
             if (sPart.isMoreFailed) put({ isMoreFailed: false });
-            const sAnswer: any = await getTqlChart(sqlBasicFormatter(statement.text, sPart.pages + 1, TIME_FORMAT, TIME_ZONE, SQL_EDITOR_PAGE_SIZE, statement.env)).catch(() => undefined);
+            const sAnswer: any = await getTqlChart(sqlBasicFormatter(statement.text, sPart.pages + 1, time.format, time.zone, SQL_EDITOR_PAGE_SIZE, statement.env)).catch(() => undefined);
             sReading.current.delete(aId);
             const sRows = sAnswer?.data?.success ? sAnswer.data.data?.rows : undefined;
             if (!sRows) return put({ isMoreFailed: true });
@@ -235,5 +255,5 @@ export const useDocRuns = () => {
         [change],
     );
 
-    return useMemo(() => ({ runs: sRuns, runSql, runTql, stop, pick, headCsv, readMore }), [sRuns, runSql, runTql, stop, pick, headCsv, readMore]);
+    return useMemo(() => ({ runs: sRuns, times: sTimes, runSql, runTql, stop, pick, setTime, headCsv, readMore }), [sRuns, sTimes, runSql, runTql, stop, pick, setTime, headCsv, readMore]);
 };

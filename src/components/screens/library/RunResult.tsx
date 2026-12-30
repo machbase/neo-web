@@ -85,6 +85,8 @@ export interface RunResultProps {
     run: DocRun | undefined;
     /** The key that runs it, for who has not yet. */
     hint: string;
+    /** The times are set another way since: the result is still as it was run. */
+    isTimeChanged?: boolean;
     onPick: (aPart: number) => void;
     onHead: (aIsHeaded: boolean) => void;
     onMore: () => void;
@@ -92,7 +94,7 @@ export interface RunResultProps {
 }
 
 /** What a run answered, under the editor (#1610): a table or a chart of each statement, or what a script made. */
-export const RunResult = ({ run, hint, onPick, onHead, onMore, onExport }: RunResultProps) => {
+export const RunResult = ({ run, hint, isTimeChanged, onPick, onHead, onMore, onExport }: RunResultProps) => {
     const { t } = useTranslation();
     const [sIsChart, setIsChart] = useState(false);
     const sPart = run?.parts[run.picked];
@@ -180,7 +182,7 @@ export const RunResult = ({ run, hint, onPick, onHead, onMore, onExport }: RunRe
                         size="sm"
                         className={`${library.action} ${library.outlined}`}
                         icon={<LuDownload size={15} />}
-                        onClick={() => onExport({ table: sTable, statement: sPart?.statement })}
+                        onClick={() => onExport({ table: sTable, statement: sPart?.statement, time: sPart?.time })}
                         data-testid="library-save-result"
                     >
                         {t('workspace.library.export.title')}
@@ -189,6 +191,8 @@ export const RunResult = ({ run, hint, onPick, onHead, onMore, onExport }: RunRe
             </div>
             {run?.notice ? <p className={styles.notice} role="status">{t(`sql-ui.nothing-run.${run.notice}.message`)}</p> : null}
             {run?.ignored ? <p className={styles.notice}>{t('sql-ui.env-ignored.label', { reason: run.ignored })}</p> : null}
+            {sIsDone && isTimeChanged ? <p className={styles.notice} role="status">{t('workspace.library.time.changed.message')}</p> : null}
+            {sIsDone && !isTimeChanged && run.isTimeUnused ? <p className={styles.notice}>{t('workspace.library.time.unused.message')}</p> : null}
             <div className={styles.well}>
                 {/* a result that cannot be drawn does not take the editor with it */}
                 <ErrorBoundary name="library-result" variant="region" resetKeys={[sPart, sOutput, sShowsChart]}>

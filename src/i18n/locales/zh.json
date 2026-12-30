@@ -10132,7 +10132,7 @@
                     "success": "已将 {{name}} 添加到我的工作区。"
                 },
                 "empty": {
-                    "body": "添加已打开的标签页，即可在此查看文档及其历史版本。"
+                    "body": "创建 SQL 或 TQL 文档并在此处直接运行，或添加已打开的标签页。每次保存都会保留一个版本。"
                 }
             },
             "tab-panels": {
@@ -10536,9 +10536,6 @@
                 "menu": {
                     "aria-label": "{{name}} 菜单"
                 },
-                "add-document": {
-                    "label": "添加文档"
-                },
                 "add-here": {
                     "tooltip": "向此工作区添加文档"
                 },
@@ -10879,6 +10876,40 @@
                 },
                 "reason": {
                     "label": "{{reason}}"
+                }
+            },
+            "new": {
+                "name": {
+                    "label": "新建文档"
+                },
+                "kind": {
+                    "label": "新建 {{kind}}"
+                },
+                "blank": {
+                    "title": "创建空白文档"
+                },
+                "more": {
+                    "label": "其他格式、已打开的标签页"
+                },
+                "create": {
+                    "error": "无法创建文档：{{reason}}"
+                }
+            },
+            "time": {
+                "as-script": {
+                    "label": "按脚本中的设置"
+                },
+                "unset": {
+                    "label": "时间：按脚本"
+                },
+                "format-only": {
+                    "label": "已指定时间格式"
+                },
+                "changed": {
+                    "message": "时间设置已更改，重新运行后生效。"
+                },
+                "unused": {
+                    "message": "此脚本的输出（图表、HTML 等）不适用时间设置。"
                 }
             }
         },
