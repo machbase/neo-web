@@ -1348,6 +1348,12 @@
         }
     },
     "sql-ui": {
+        "more-rows": {
+            "error": "Could not load more rows.",
+            "retry": {
+                "label": "Try again"
+            }
+        },
         "nothing-run": {
             "selection": {
                 "message": "Nothing was run: no SQL in the selection."
@@ -10688,9 +10694,6 @@
                 },
                 "names": {
                     "label": "First row is column names"
-                },
-                "more": {
-                    "error": "Could not load more rows."
                 },
                 "running-step": {
                     "label": "statement {{at}} of {{of}}"

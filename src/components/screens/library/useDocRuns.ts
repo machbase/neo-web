@@ -6,8 +6,6 @@ import { PHASES, recordQueryRun, type RunPhases } from '@/api/repository/queryHi
 import type { ChartRun } from '@/components/chart';
 import { formatElapse, isMessageOnly, runOutcome } from '@/components/sql/runOutcome';
 import type { SqlDiagnostic } from '@/components/sql/sqlDiagnostic';
-import { Toast } from '@/design-system/components';
-import { showTranslatedToast } from '@/i18n/LiveText';
 import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { getChartRequestFailureDetails } from '@/utils/fileRequestResult';
 import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, type STATEMENT_TYPE } from '@/utils/sqlFormatter';
@@ -30,6 +28,8 @@ export interface SqlPart {
     elapsed: string;
     /** No more rows to read. */
     isEnd: boolean;
+    /** The rows after these could not be read: they are asked for again with a button. */
+    isMoreFailed?: boolean;
     pages: number;
     chart?: ChartRun;
 }
@@ -222,21 +222,15 @@ export const useDocRuns = () => {
             const sPart = sRun?.parts[sRun.picked];
             if (!sPart || sPart.isEnd || sReading.current.has(aId)) return;
             sReading.current.add(aId);
-            const { statement } = sPart;
+            const { statement, table } = sPart;
+            /** Another run may have taken its place by now. */
+            const put = (aNew: Partial<SqlPart>) => change(aId, (aRun) => ({ ...aRun, parts: aRun.parts.map((aPart) => (aPart.table === table ? { ...aPart, ...aNew } : aPart)) }));
+            if (sPart.isMoreFailed) put({ isMoreFailed: false });
             const sAnswer: any = await getTqlChart(sqlBasicFormatter(statement.text, sPart.pages + 1, TIME_FORMAT, TIME_ZONE, SQL_EDITOR_PAGE_SIZE, statement.env)).catch(() => undefined);
             sReading.current.delete(aId);
-            if (!sAnswer) return;
-            const sRows = sAnswer.data?.success ? sAnswer.data.data?.rows : undefined;
-            if (!sRows) return void showTranslatedToast(Toast.error, (t) => t('workspace.library.run.more.error'), { id: 'library-more' });
-            // another run may have taken its place by now
-            change(aId, (aRun) => ({
-                ...aRun,
-                parts: aRun.parts.map((aPart) =>
-                    aPart === sPart
-                        ? { ...aPart, table: { ...aPart.table, rows: [...aPart.table.rows, ...sRows] }, pages: aPart.pages + 1, isEnd: sRows.length < SQL_EDITOR_PAGE_SIZE }
-                        : aPart,
-                ),
-            }));
+            const sRows = sAnswer?.data?.success ? sAnswer.data.data?.rows : undefined;
+            if (!sRows) return put({ isMoreFailed: true });
+            put({ table: { ...table, rows: [...table.rows, ...sRows] }, pages: sPart.pages + 1, isEnd: sRows.length < SQL_EDITOR_PAGE_SIZE });
         },
         [change],
     );

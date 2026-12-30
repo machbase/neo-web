@@ -136,6 +136,22 @@ describe('SQL editor result pagination', () => {
         await scrollToEnd();
         expect(fetchTql).toHaveBeenCalledTimes(3);
     });
+
+    test.each([
+        ['the connection is lost', () => Promise.reject(new Error('Network Error'))],
+        ['the client has no answer', () => Promise.resolve(undefined)],
+        ['the server refuses', () => Promise.resolve({ status: 500, data: { success: false, reason: 'boom' }, request: { response: '{"success":false,"reason":"boom"}' } })],
+    ])('says when the next rows could not be read and asks again with a button: %s', async (_, fail) => {
+        const rows = await runPlan(399);
+        fetchTql.mockImplementationOnce(fail);
+        await scrollToEnd();
+        expect(displayedRows()).toEqual(rows.slice(0, 200));
+        expect(screen.getByTestId('sql-more-failed')).toHaveTextContent('Could not load more rows.');
+        await act(async () => { fireEvent.click(screen.getByTestId('sql-more-retry')); });
+        expect(fetchTql.mock.calls[2][0]).toContain('\nDROP(200)\nTAKE(200)\n');
+        expect(displayedRows()).toEqual(rows);
+        expect(screen.queryByTestId('sql-more-failed')).toBeNull();
+    });
 });
 
 test.each(['local', 'server'])('keeps the database name and translates only local errors (%s)', async origin => {

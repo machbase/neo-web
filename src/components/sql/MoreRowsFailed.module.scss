@@ -1,0 +1,12 @@
+@use '@/design-system/tokens' as t;
+
+.failed {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 6px 1rem;
+    color: t.$error-text;
+    font-size: 13px;
+}

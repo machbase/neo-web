@@ -8,6 +8,7 @@ import CHART, { type ChartRun } from '@/components/chart';
 import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
 import { getTqlChart, type ResponseTimes } from '@/api/repository/machiot';
+import { MoreRowsFailed } from './MoreRowsFailed';
 import { PHASES, recordQueryRun, type RunPhases } from '@/api/repository/queryHistory';
 import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
@@ -90,6 +91,8 @@ const SqlEditor = ({
     const [sElapse, setElapse] = useState<string>('');
     const [sTextField, setTextField] = useState<'' | 'processing' | 'cancelled'>('');
     const [sMoreResult, setMoreResult] = useState<boolean>(false);
+    // The rows after those shown could not be read. The grid tells of its end once for the same rows, so only the button asks again.
+    const [sIsMoreFailed, setIsMoreFailed] = useState<boolean>(false);
     const [sShowRowNumber, setShowRowNumber] = useState<boolean>(true);
     // What the CHART tab draws from: the run whose rows the RESULT tab holds, in the database that run used.
     const [sChartRun, setChartRun] = useState<ChartRun | undefined>(undefined);
@@ -167,6 +170,7 @@ const SqlEditor = ({
         setEnvReasons(null);
         setNotice(null);
         setChartRun(undefined);
+        setIsMoreFailed(false);
     };
 
     const sqlMultiLineParser = async (_text?: string, aLocation?: LocationType) => {
@@ -384,10 +388,13 @@ const SqlEditor = ({
         if (!paredQuery?.text) return;
         if (sEndRecord) return;
         const sGeneration = sResultGeneration.current;
-        const sSqlResult = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, paredQuery?.env));
+        setIsMoreFailed(false);
+        const sSqlResult: any = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, paredQuery?.env)).catch(() => undefined);
         if (sGeneration !== sResultGeneration.current) return;
-        const sParsedSqlResult = JSON.parse(isJsonString(sSqlResult.request.response) ? sSqlResult.request.response : '{}');
-        if (sSqlResult.data.data && sParsedSqlResult) {
+        const sResponse = sSqlResult?.request?.response;
+        const sParsedSqlResult = JSON.parse(isJsonString(sResponse) ? sResponse : '{}');
+        if (!sSqlResult?.data?.data || !sParsedSqlResult?.data?.rows) setIsMoreFailed(true);
+        else {
             setResultLimit(sResultLimit + 1);
             setSqlResponseData(
                 JSON.parse(
@@ -618,6 +625,7 @@ const SqlEditor = ({
                                                 />
                                             )}
                                         </div>
+                                        {sIsMoreFailed && !sErrLog && !sTextField && sSqlResponseData ? <MoreRowsFailed onRetry={onMoreResult} /> : null}
                                         {/* Which database these rows came from — the chip leaves no trace in the worksheet, so this is the record. */}
                                         {!sErrLog && !sTextField && sSqlResponseData ? <div className="sql-result-meta">{sResultMeta}</div> : null}
                                     </div>

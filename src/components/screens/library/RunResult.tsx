@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuDownload, LuLoaderCircle, LuPlay, LuSquareTerminal } from 'react-icons/lu';
 import SqlChart from '@/components/chart';
+import { MoreRowsFailed } from '@/components/sql/MoreRowsFailed';
 import { sqlDiagnosticText } from '@/components/sql/sqlDiagnostic';
 import { ShowVisualization } from '@/components/tql/ShowVisualization';
 import { Markdown } from '@/components/worksheet/Markdown';
@@ -194,6 +195,7 @@ export const RunResult = ({ run, hint, onPick, onHead, onMore, onExport }: RunRe
                     {body()}
                 </ErrorBoundary>
             </div>
+            {sIsDone && sPart?.isMoreFailed && !sShowsChart ? <MoreRowsFailed onRetry={onMore} /> : null}
         </section>
     );
 };

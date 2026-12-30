@@ -1347,6 +1347,12 @@
         }
     },
     "sql-ui": {
+        "more-rows": {
+            "error": "다음 행을 불러오지 못했습니다.",
+            "retry": {
+                "label": "다시 시도"
+            }
+        },
         "nothing-run": {
             "selection": {
                 "message": "선택한 영역에 SQL이 없어 실행하지 않았습니다."
@@ -10652,9 +10658,6 @@
                 },
                 "names": {
                     "label": "첫 행은 컬럼 이름"
-                },
-                "more": {
-                    "error": "다음 행을 불러오지 못했습니다."
                 },
                 "running-step": {
                     "label": "문장 {{of}}개 중 {{at}}번째"

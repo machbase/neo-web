@@ -1347,6 +1347,12 @@
         }
     },
     "sql-ui": {
+        "more-rows": {
+            "error": "続きの行を読み込めませんでした。",
+            "retry": {
+                "label": "再試行"
+            }
+        },
         "nothing-run": {
             "selection": {
                 "message": "選択範囲に SQL がないため、実行しませんでした。"
@@ -10650,9 +10656,6 @@
                 },
                 "names": {
                     "label": "1 行目は列名"
-                },
-                "more": {
-                    "error": "続きの行を読み込めませんでした。"
                 },
                 "running-step": {
                     "label": "{{of}} 件中 {{at}} 件目の文"

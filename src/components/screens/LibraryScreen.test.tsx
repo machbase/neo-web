@@ -819,6 +819,23 @@ describe('a document run where it is shown', () => {
         expect(grid()).toBe('N|8');
     });
 
+    it.each([
+        ['is lost', () => Promise.reject(new Error('Network Error'))],
+        ['is refused', () => Promise.resolve(refused)],
+    ])('says when the request for its next rows %s, and asks again with a button', async (_, fail) => {
+        const page = (aFrom: number, aCount: number) => Array.from({ length: aCount }, (_, i) => [aFrom + i]);
+        mock(getTqlChart).mockReset().mockResolvedValueOnce(table(page(0, 200))).mockImplementationOnce(fail).mockResolvedValueOnce(table(page(200, 3)));
+        await show();
+        await click('library-run');
+        await click('grid');
+        expect(grid()!.split('|')).toHaveLength(201);
+        expect(screen.getByTestId('sql-more-failed')).toHaveTextContent('Could not load more rows.');
+        await click('sql-more-retry');
+        expect(grid()!.split('|').slice(1)).toEqual(Array.from({ length: 203 }, (_, i) => String(i)));
+        expect(screen.queryByTestId('sql-more-failed')).toBeNull();
+        expect(getTqlChart).toHaveBeenCalledTimes(3);
+    });
+
     it('keeps its result while another document is looked at', async () => {
         two();
         mock(getTqlChart).mockResolvedValue(table([[7]]));

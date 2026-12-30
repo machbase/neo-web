@@ -1347,6 +1347,12 @@
         }
     },
     "sql-ui": {
+        "more-rows": {
+            "error": "无法加载更多行。",
+            "retry": {
+                "label": "重试"
+            }
+        },
         "nothing-run": {
             "selection": {
                 "message": "选中区域内没有 SQL，未执行。"
@@ -10659,9 +10665,6 @@
                 },
                 "names": {
                     "label": "首行为列名"
-                },
-                "more": {
-                    "error": "无法加载更多行。"
                 },
                 "running-step": {
                     "label": "第 {{at}} 条语句，共 {{of}} 条"
