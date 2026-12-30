@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
 import type { CatalogColumn } from '@/api/repository/catalog';
+import { Button } from '@/design-system/components';
+import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { isNumericType } from '@/utils/isNumericType';
 import { columnWidth, gridShare, gridWidths } from '../shared/gridWidths';
 import { cellText, isEmptyCell } from '../shared/rowFilter';
@@ -20,7 +23,13 @@ export interface DataGridProps {
     empty?: string;
     /** The last row came near: there may be more to read. */
     onEndReached?: () => void;
+    /** A button in each cell under the pointer copies its whole value. */
+    isCopyable?: boolean;
 }
+
+/** What a cell keeps free on its sides, and for the button that copies it. */
+const PADDING = 20;
+const COPY_ROOM = 22;
 
 type RowSelection = Pick<DataGridProps, 'onRowClick' | 'selectedIndex'>;
 const SELECTABLE: TableComponents<unknown[], RowSelection> = {
@@ -47,12 +56,13 @@ const SELECTABLE: TableComponents<unknown[], RowSelection> = {
 };
 
 /** The rows as they are (#1610), with each column's type under its name. */
-export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, selectedIndex, empty, onEndReached }: DataGridProps) => {
+export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, selectedIndex, empty, onEndReached, isCopyable }: DataGridProps) => {
+    const { t } = useTranslation();
     const { setScroller, hasMore } = useMoreBelow();
     const sNumeric = columns.map((_, i) => isNumericType(types[i]));
     const sTypes = columns.map((aName, i) => (schema[i]?.name === aName ? schema[i] : schema.find(({ name }) => name === aName))?.type);
     const sHeads = JSON.stringify(columns.map((aName, i) => [aName, sTypes[i]]));
-    const sWidths = useMemo(() => gridWidths(JSON.parse(sHeads), rows, 20), [sHeads, rows]);
+    const sWidths = useMemo(() => gridWidths(JSON.parse(sHeads), rows, PADDING + (isCopyable ? COPY_ROOM : 0)), [sHeads, rows, isCopyable]);
     const head = () => (
         <tr style={gridShare(sWidths)}>
             <th className={styles.number}>#</th>
@@ -91,7 +101,18 @@ export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, sel
                         const sText = cellText(aCell);
                         return (
                             <td key={i} className={sNumeric[i] ? styles.number : undefined} title={titles?.[aIndex]?.[i] ?? (sText.length > 33 ? sText : undefined)}>
-                                {isEmptyCell(aCell) ? <span className={styles.quiet}>–</span> : sText}
+                                {isEmptyCell(aCell) ? (
+                                    <span className={styles.quiet}>–</span>
+                                ) : isCopyable ? (
+                                    <div className={styles.copied}>
+                                        <span>{sText}</span>
+                                        <span className={styles.copy}>
+                                            <Button.Copy size="side" variant="ghost" onClick={() => ClipboardCopy(sText)} title={t('common.copy.label')} aria-label={t('common.copy.label')} data-testid="grid-copy" />
+                                        </span>
+                                    </div>
+                                ) : (
+                                    sText
+                                )}
                             </td>
                         );
                     })}

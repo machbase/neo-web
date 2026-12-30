@@ -231,6 +231,7 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
                             types={columns.map(({ type }) => type)}
                             rows={sRows}
                             schema={columns.map((aColumn) => ({ name: aColumn.name, type: typeText(aColumn) }))}
+                            isCopyable
                         />
                     ) : (
                         <p className={catalog.none}>{t('workspace.stages.file.empty.message')}</p>

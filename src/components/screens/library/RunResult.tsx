@@ -34,6 +34,7 @@ export const ResultTable = ({ table, onEndReached }: { table: TableData; onEndRe
             schema={table.columns.map((name, i) => ({ name, type: typeName(table.types[i]) }))}
             empty={t('workspace.library.run.no-rows.message')}
             onEndReached={onEndReached}
+            isCopyable
         />
     );
 };

@@ -264,6 +264,7 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                             rows={sFound}
                             schema={rows.data.columns.map((aColumn) => ({ name: aColumn.name, type: typeText(aColumn) }))}
                             empty={t('workspace.catalog.no-match.message')}
+                            isCopyable
                         />
                     ) : (
                         <p className={styles.none} role="status">

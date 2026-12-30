@@ -1079,6 +1079,37 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         text-align: right;
         font-variant-numeric: tabular-nums;
     }
+
+    // the button stands right by the value: after words, before a number
+    .copied {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+
+        > :first-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+
+    .number .copied {
+        flex-direction: row-reverse;
+    }
+
+    .copy {
+        display: flex;
+        flex: none;
+        opacity: 0;
+    }
+
+    td:hover .copied > :first-child {
+        color: t.$accent-text;
+    }
+
+    td:hover .copy,
+    .copy:focus-within {
+        opacity: 1;
+    }
 }
 
 // more rows under the last one in sight

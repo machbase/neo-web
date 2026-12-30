@@ -140,6 +140,7 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
                             rows={sFound}
                             schema={schema?.columns ?? []}
                             empty={t('workspace.catalog.no-match.message')}
+                            isCopyable
                         />
                     ) : (
                         <p className={styles.none} role="status">
