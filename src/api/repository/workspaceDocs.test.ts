@@ -290,7 +290,8 @@ describe('workspaces', () => {
         return sModule;
     };
     const OLD = rows(...COLUMNS.data.rows.filter(([aName]) => aName !== 'WORKSPACE_ID'));
-    const space = (aId: string, aName: string, aAction = 'save', aAt = 1) => [aId, 1, aName, 'workspace', aAt, aAction, null];
+    const space = (aId: string, aName: string, aAction = 'save', aAt = 1, aParent: string | null = null) => [aId, 1, aName, 'workspace', aAt, aAction, aParent];
+    const folder = (aId: string, aName: string, aParent: string) => space(aId, aName, 'save', 1, aParent);
     const doc = (aId: string, aVersion: number, aWorkspace: string | null) => [aId, aVersion, `${aId}.sql`, 'sql', 5_000_000, 'save', aWorkspace];
     const listed = async () => {
         const sResult = await listWorkspaceDocs();
@@ -386,12 +387,54 @@ describe('workspaces', () => {
             return sIsGone && sqlOf(aConfig).includes('IS_LATEST = 1') ? rows(space('w1', 'A'), space('w2', 'B')) : sAnswer(aConfig);
         });
         await expect(deleteWorkspace('w1', [{ id: 'a', version: 2 }])).resolves.toMatchObject({ ok: true });
-        expect(writes().at(-1)).toBe("DELETE FROM MACHBASEDB.SYS._NEO_WORKSPACE WHERE DOC_ID = 'w1' AND KIND = 'workspace'");
+        expect(writes().at(-1)).toBe("DELETE FROM MACHBASEDB.SYS._NEO_WORKSPACE WHERE DOC_ID IN ('w1') AND KIND = 'workspace'");
     });
 
     it('keep the last one', async () => {
         server({ list: rows(space('w1', 'A')) });
         await expect(deleteWorkspace('w1', [])).resolves.toMatchObject({ cause: 'conflict' });
         expect(writes()).toEqual([]);
+    });
+
+    it('are each followed by the folders in them, by name; one whose place is gone is in the default one', async () => {
+        server({ list: rows(folder('f2', 'Old 10', 'f1'), folder('f3', 'Old 9', 'f1'), folder('f4', 'Lost', 'gone'), space('w1', 'A'), folder('f1', 'Checks', 'w1'), doc('a', 1, 'f2')) });
+        await expect(listed()).resolves.toEqual({
+            workspaces: [
+                { id: 'default' },
+                { id: 'f4', name: 'Lost', parent: 'default' },
+                { id: 'w1', name: 'A' },
+                { id: 'f1', name: 'Checks', parent: 'w1' },
+                { id: 'f3', name: 'Old 9', parent: 'f1' },
+                { id: 'f2', name: 'Old 10', parent: 'f1' },
+            ],
+            docs: ['a@f2'],
+        });
+    });
+
+    it('have a folder made in them, or in a folder that is still there', async () => {
+        server({ spaces: rows(['w1']) });
+        await expect(createWorkspace('Checks', 'w1')).resolves.toEqual({ ok: true, data: { id: 'new-id', name: 'Checks', parent: 'w1' } });
+        expect(writes().at(-1)).toBe(
+            "INSERT INTO MACHBASEDB.SYS._NEO_WORKSPACE (DOC_ID, REVISION, NAME, KIND, ACTION, CREATED_AT, IS_LATEST, WORKSPACE_ID) VALUES ('new-id', 1, 'Checks', 'workspace', 'save', SYSDATE, 1, 'w1')",
+        );
+        mockRequest.mockClear();
+        await expect(createWorkspace('Checks', 'gone')).resolves.toMatchObject({ ok: false, cause: 'missing' });
+        expect(writes().filter((aSql) => aSql.startsWith('INSERT'))).toEqual([]);
+        // the default one, seen though it has no row yet
+        await createWorkspace('Checks', 'default');
+        expect(writes().filter((aSql) => aSql.startsWith('INSERT'))).toEqual([expect.stringContaining("VALUES ('default', 1,"), expect.stringMatching(/'default'\)$/)]);
+    });
+
+    it('go with their folders and all that is in those', async () => {
+        const sFolders = [space('w1', 'A'), folder('f1', 'Checks', 'w1'), folder('f2', 'Old', 'f1')];
+        server({ list: rows(...sFolders, doc('a', 2, 'f2')) });
+        await expect(getWorkspaceContents('w1')).resolves.toMatchObject({ data: { docs: [{ id: 'a' }], folders: 2 } });
+        // the last workspace stays; a folder in it does not have to
+        await expect(deleteWorkspace('w1', [{ id: 'a', version: 2 }])).resolves.toMatchObject({ cause: 'conflict' });
+        await expect(deleteWorkspace('f1', [])).resolves.toMatchObject({ cause: 'conflict' });
+        expect(writes()).toEqual([]);
+        server({ list: rows(...sFolders) });
+        await expect(deleteWorkspace('f1', [])).resolves.toMatchObject({ ok: true });
+        expect(writes()).toEqual(["DELETE FROM MACHBASEDB.SYS._NEO_WORKSPACE WHERE DOC_ID IN ('f1', 'f2') AND KIND = 'workspace'"]);
     });
 });

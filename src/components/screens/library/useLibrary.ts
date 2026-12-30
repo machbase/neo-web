@@ -12,6 +12,22 @@ let sLatest = 0;
 
 export const workspaceName = ({ name }: Workspace, t: TFunction): string => name ?? t('workspace.library.workspace.default.label');
 
+/** The workspace and the folders down to this one, itself the last. */
+export const pathOf = (aWorkspaces: readonly Workspace[], aId: string | undefined): Workspace[] => {
+    const sOne = aWorkspaces.find(({ id }) => id === aId);
+    return sOne ? [...pathOf(aWorkspaces, sOne.parent), sOne] : [];
+};
+/** That path in words, for where a folder is named away from the tree. */
+export const pathName = (aWorkspaces: readonly Workspace[], aId: string, t: TFunction): string =>
+    pathOf(aWorkspaces, aId)
+        .map((aOne) => workspaceName(aOne, t))
+        .join(' / ');
+/** The same with what is between its ends left out, for where there is little room. */
+export const shortPathName = (aWorkspaces: readonly Workspace[], aId: string, t: TFunction): string => {
+    const sNames = pathOf(aWorkspaces, aId).map((aOne) => workspaceName(aOne, t));
+    return (sNames.length > 2 ? [sNames[0], '…', sNames[sNames.length - 1]] : sNames).join(' / ');
+};
+
 const arrange = (aState: LibraryState, aChange: Partial<WorkspaceList>): LibraryState => ({ ...aState, ...arrangeWorkspaces({ docs: aState.docs, workspaces: aState.workspaces, ...aChange }) });
 
 /** Puts what was read of a document in place of its row in the list, which may have been read before the document was made. */
@@ -76,7 +92,7 @@ export const useLibrary = () => {
     const addWorkspace = useCallback((aNew: Workspace) => setState((aState) => arrange(aState, { workspaces: [...aState.workspaces, aNew] })), [setState]);
     const renameRow = useCallback(
         (aId: string, aName: string) =>
-            setState((aState) => ({ ...aState, workspaces: aState.workspaces.map((aOne) => (aOne.id === aId ? { ...aOne, name: aName } : aOne)) })),
+            setState((aState) => arrange(aState, { workspaces: aState.workspaces.map((aOne) => (aOne.id === aId ? { ...aOne, name: aName } : aOne)) })),
         [setState],
     );
     const rememberWorkspace = (aId: string) => setSavedIn({ id: aId, after: sPicked });
@@ -88,11 +104,10 @@ export const useLibrary = () => {
     const sSeenIn = sState.docs.find(({ id }) => id === sPicked)?.workspace;
     /** Where the next document is offered to go: with the one looked at, or saved last; with neither, the list's first workspace. */
     const currentWorkspace = sSavedIn.after === sPicked && has(sSavedIn.id) ? sSavedIn.id : has(sSeenIn) ? sSeenIn! : sState.workspaces[0].id;
-    /** The name of the workspace the document is in; undefined for one the list does not have. */
+    /** The names of the workspace and folders the document is in; undefined for one the list does not have. */
     const workspaceNameOf = (aId: string) => {
         const sDoc = sState.docs.find(({ id }) => id === aId);
-        const sWorkspace = sDoc && sState.workspaces.find(({ id }) => id === sDoc.workspace);
-        return sWorkspace && workspaceName(sWorkspace, t);
+        return (sDoc && shortPathName(sState.workspaces, sDoc.workspace, t)) || undefined;
     };
     return {
         ...sState,

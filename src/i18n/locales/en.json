@@ -10571,7 +10571,7 @@
                     "aria-label": "{{name}} menu"
                 },
                 "add-here": {
-                    "tooltip": "Add a document to this workspace"
+                    "tooltip": "Add to this workspace"
                 },
                 "create": {
                     "title": "New workspace",
@@ -10590,7 +10590,7 @@
                     "error": "There is a workspace with this name."
                 },
                 "gone": {
-                    "error": "This workspace has been deleted. Choose another one."
+                    "error": "The place you chose has been deleted. Choose another one."
                 },
                 "unavailable": {
                     "error": "The table could not be given the column that workspaces need."
@@ -10602,8 +10602,8 @@
                     "label": "Name of the new workspace"
                 },
                 "move": {
-                    "title": "Move to another workspace",
-                    "aria-label": "Workspace to move to",
+                    "title": "Move to another place",
+                    "aria-label": "Place to move to",
                     "hint": "Its saved versions move with it.",
                     "label": "Move",
                     "success": "Moved to {{name}}.",
@@ -10613,7 +10613,7 @@
                     "label": "It is here now"
                 },
                 "move-taken": {
-                    "error": "That workspace has a document with this name."
+                    "error": "There is a document with this name there."
                 },
                 "delete": {
                     "title": "Delete workspace",
@@ -10635,6 +10635,48 @@
                 },
                 "delete-unread": {
                     "error": "What is in it could not be checked."
+                }
+            },
+            "folder": {
+                "create": {
+                    "title": "New folder",
+                    "success": "Created the folder {{name}}.",
+                    "error": "The folder was not created."
+                },
+                "rename": {
+                    "title": "Rename folder",
+                    "error": "The folder was not renamed."
+                },
+                "name": {
+                    "placeholder": "e.g. Check queries"
+                },
+                "taken": {
+                    "error": "There is a folder with this name."
+                },
+                "add-here": {
+                    "tooltip": "Add to this folder"
+                },
+                "add-document": {
+                    "label": "Add a document"
+                },
+                "deepest": {
+                    "label": "New folder (up to 5 levels)"
+                },
+                "delete": {
+                    "title": "Delete folder",
+                    "body": "The folder will be deleted with its documents ({{documents}}) and all their saved versions ({{versions}}). This cannot be undone.",
+                    "success": "Deleted the folder {{name}}.",
+                    "error": "The folder was not deleted."
+                },
+                "delete-inside": {
+                    "body_one": "The {{countText}} folder in it will be deleted too.",
+                    "body_other": "The {{countText}} folders in it will be deleted too."
+                },
+                "delete-empty": {
+                    "body": "There are no documents in this folder."
+                },
+                "delete-changed": {
+                    "message": "The documents in this folder have changed since. Check again what will be deleted."
                 }
             },
             "unsaved": {

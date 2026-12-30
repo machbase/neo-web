@@ -14,6 +14,8 @@ import { sqlLongString, sqlString } from '@/utils/queryText';
 // An account has as many workspaces as it likes. Each is a row of its own (KIND = 'workspace', its id in DOC_ID), so that one
 // with nothing in it is kept too, and every row of a document names the one it is in (WORKSPACE_ID). The default one
 // needs no row: with none at all it is the only one, and what names no workspace, or one that is gone, is in it.
+//
+// A folder is such a row too, whose own WORKSPACE_ID names the workspace or the folder it is in.
 
 const TABLE_NAME = '_NEO_WORKSPACE';
 const table = () => ownTable(TABLE_NAME);
@@ -64,9 +66,11 @@ export interface Workspace {
     id: string;
     /** None for the default one until it is given a name: a screen calls it by its own word. */
     name?: string;
+    /** Of a folder: the id of the workspace, or the folder, it is in. */
+    parent?: string;
 }
 
-/** What an account keeps: its documents, newest first, and its workspaces, the default one first and then by age. */
+/** What an account keeps: its documents, newest first, and its workspaces, the default one first and then by age, each followed by the folders in it. */
 export interface WorkspaceList {
     docs: WorkspaceDoc[];
     workspaces: Workspace[];
@@ -175,12 +179,35 @@ const viewOf = async (aId: string): Promise<WorkspaceResult<WorkspaceDocView>> =
     return { ok: true, data: { id: aId, name: sName, kind: sKind, version: sVersion, updated: sChanges[0].at, workspace: sWorkspace ?? DEFAULT_WORKSPACE, changes: sChanges, content: sContent } };
 };
 
-/** Puts what is in a workspace that is gone in the default one, which is there while it holds something. */
+/** The workspace or folder itself, and every folder under it. */
+export const withFolders = (aWorkspaces: readonly Workspace[], aId: string): Set<string> => {
+    const sIds = new Set([aId]);
+    // a folder comes after what it is in
+    for (const { id, parent } of aWorkspaces) if (parent && sIds.has(parent)) sIds.add(id);
+    return sIds;
+};
+
+/**
+ * Puts each folder, by name, after what it is in, and what is in a workspace that is gone in the default one, which is
+ * there while it holds something.
+ */
 export const arrangeWorkspaces = ({ docs, workspaces }: WorkspaceList): WorkspaceList => {
     const sIds = new Set(workspaces.map(({ id }) => id));
+    const sTops = workspaces.filter(({ parent }) => !parent);
+    const sFolders = new Map<string, Workspace[]>();
+    for (const aFolder of workspaces) {
+        if (!aFolder.parent) continue;
+        const parent = sIds.has(aFolder.parent) ? aFolder.parent : DEFAULT_WORKSPACE;
+        sFolders.set(parent, [...(sFolders.get(parent) ?? []), { ...aFolder, parent }]);
+    }
+    const spread = (aOne: Workspace): Workspace[] => [
+        aOne,
+        ...(sFolders.get(aOne.id) ?? []).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { numeric: true })).flatMap(spread),
+    ];
     const sDocs = docs.map((aDoc) => (aDoc.workspace === DEFAULT_WORKSPACE || sIds.has(aDoc.workspace) ? aDoc : { ...aDoc, workspace: DEFAULT_WORKSPACE }));
-    const sNeedsDefault = !sIds.has(DEFAULT_WORKSPACE) && (!workspaces.length || sDocs.some(({ workspace }) => workspace === DEFAULT_WORKSPACE));
-    return { docs: sDocs, workspaces: sNeedsDefault ? [{ id: DEFAULT_WORKSPACE }, ...workspaces] : workspaces };
+    const sNeedsDefault =
+        !sIds.has(DEFAULT_WORKSPACE) && (!sTops.length || sFolders.has(DEFAULT_WORKSPACE) || sDocs.some(({ workspace }) => workspace === DEFAULT_WORKSPACE));
+    return { docs: sDocs, workspaces: (sNeedsDefault ? [{ id: DEFAULT_WORKSPACE }, ...sTops] : sTops).flatMap(spread) };
 };
 
 const readList = async (): Promise<WorkspaceList> => {
@@ -189,14 +216,20 @@ const readList = async (): Promise<WorkspaceList> => {
     const sColumns = await withWorkspace('DOC_ID, REVISION, NAME, KIND, CREATED_AT, ACTION');
     for (const [aId, aRevision, aName, aKind, aAt, aAction, aWorkspace] of await read(`SELECT ${sColumns} FROM ${table()} WHERE IS_LATEST = 1`)) {
         // the default one's name is written down only once it is given one
-        if (aKind === WORKSPACE_KIND) sWorkspaces.push({ id: aId, ...(aId === DEFAULT_WORKSPACE && aAction !== 'rename' ? {} : { name: aName }), made: Number(aAt) });
+        if (aKind === WORKSPACE_KIND)
+            sWorkspaces.push({
+                id: aId,
+                ...(aId === DEFAULT_WORKSPACE && aAction !== 'rename' ? {} : { name: aName }),
+                ...(aWorkspace ? { parent: aWorkspace } : {}),
+                made: Number(aAt),
+            });
         else if ((sDocs.get(aId)?.version ?? 0) < aRevision)
             sDocs.set(aId, { id: aId, name: aName, kind: aKind, version: aRevision, updated: toMillis(aAt), workspace: aWorkspace ?? DEFAULT_WORKSPACE });
     }
     const rank = ({ id }: Workspace) => (id === DEFAULT_WORKSPACE ? 0 : 1);
     return arrangeWorkspaces({
         docs: [...sDocs.values()].sort((a, b) => b.updated - a.updated),
-        workspaces: sWorkspaces.sort((a, b) => rank(a) - rank(b) || a.made - b.made).map(({ id, name }) => (name === undefined ? { id } : { id, name })),
+        workspaces: sWorkspaces.sort((a, b) => rank(a) - rank(b) || a.made - b.made).map(({ id, name, parent }) => ({ id, ...(name === undefined ? {} : { name }), ...(parent ? { parent } : {}) })),
     });
 };
 
@@ -365,9 +398,9 @@ export const moveWorkspaceDoc = (aId: string, aWorkspace: string) =>
     });
 
 const workspaceIds = async (): Promise<string[]> => (await read(`SELECT DOC_ID FROM ${table()} WHERE KIND = '${WORKSPACE_KIND}'`)).map(([aId]) => aId);
-const insertWorkspace = (aId: string, aName: string) =>
+const insertWorkspace = (aId: string, aName: string, aParent?: string) =>
     write(
-        `INSERT INTO ${table()} (DOC_ID, REVISION, NAME, KIND, ACTION, CREATED_AT, IS_LATEST) VALUES (${sqlString(aId)}, 1, ${sqlString(aName)}, '${WORKSPACE_KIND}', 'save', SYSDATE, 1)`,
+        `INSERT INTO ${table()} (DOC_ID, REVISION, NAME, KIND, ACTION, CREATED_AT, IS_LATEST${aParent ? `, ${WORKSPACE_COLUMN}` : ''}) VALUES (${sqlString(aId)}, 1, ${sqlString(aName)}, '${WORKSPACE_KIND}', 'save', SYSDATE, 1${aParent ? `, ${sqlString(aParent)}` : ''})`,
     );
 /** The default workspace's own row: it is there to be seen beside others, and to hold a name. */
 const insertDefault = async () => {
@@ -380,23 +413,26 @@ const insertDefault = async () => {
     }
 };
 
-export const createWorkspace = (aName: string, aReport?: SetupReport) =>
+/** Makes a workspace, or a folder in `aParent`. */
+export const createWorkspace = (aName: string, aParent?: string, aReport?: SetupReport) =>
     answer<Workspace>(async () => {
         if (isNameTooLong(aName)) return LONG_NAME;
         const id = generateUUID();
         const sDone = await inTable(
             async () => {
-                if (!(await hasWorkspaceColumn())) return false;
-                // the one there was until now stays, though nothing is in it. One deleted since does not come back
-                if (!(await workspaceIds()).length) await insertDefault();
-                await insertWorkspace(id, aName);
-                return true;
+                if (!(await hasWorkspaceColumn())) return NO_WORKSPACES;
+                const sIds = await workspaceIds();
+                if (aParent && aParent !== DEFAULT_WORKSPACE && !sIds.includes(aParent)) return MISSING;
+                // the one there was until now stays, though nothing is in it. One deleted since does not come back, but for a folder in it
+                if (!sIds.length || (aParent === DEFAULT_WORKSPACE && !sIds.includes(aParent))) await insertDefault();
+                await insertWorkspace(id, aName, aParent);
+                return undefined;
             },
             aName,
             aReport,
         );
         if (!sDone.ok) return sDone;
-        return sDone.data ? { ok: true, data: { id, name: aName } } : NO_WORKSPACES;
+        return sDone.data ?? { ok: true, data: { id, name: aName, ...(aParent ? { parent: aParent } : {}) } };
     });
 
 export const renameWorkspace = (aId: string, aName: string) =>
@@ -415,33 +451,41 @@ export const renameWorkspace = (aId: string, aName: string) =>
         return sDone.data ? { ok: true, data: undefined } : MISSING;
     });
 
-/** What goes with a workspace: its documents at their versions, and how many versions are kept of them all. */
+/** What goes with a workspace or a folder: the documents in it and in the folders under it, at their versions, how many versions are kept of them all, and how many folders. */
 export interface WorkspaceContents {
     docs: WorkspaceDoc[];
     versions: number;
+    folders: number;
 }
-const inList = (aDocs: readonly WorkspaceDoc[]) => aDocs.map(({ id }) => sqlString(id)).join(', ');
-const contentsOf = async (aId: string): Promise<WorkspaceDoc[]> => (await readList()).docs.filter(({ workspace }) => workspace === aId);
+const inList = (aIds: readonly string[]) => aIds.map(sqlString).join(', ');
+const idsOf = (aDocs: readonly WorkspaceDoc[]) => aDocs.map(({ id }) => id);
+const inside = ({ docs, workspaces }: WorkspaceList, aId: string) => {
+    const sIds = withFolders(workspaces, aId);
+    return { ids: [...sIds], docs: docs.filter(({ workspace }) => sIds.has(workspace)) };
+};
 
 export const getWorkspaceContents = (aId: string) =>
     answer<WorkspaceContents>(async () => {
-        if (!(await hasOwnTable(TABLE_NAME))) return { ok: true, data: { docs: [], versions: 0 } };
-        const docs = await contentsOf(aId);
-        const versions = docs.length ? Number((await read(`SELECT COUNT(*) FROM ${table()} WHERE DOC_ID IN (${inList(docs)})`))[0]?.[0] ?? 0) : 0;
-        return { ok: true, data: { docs, versions } };
+        if (!(await hasOwnTable(TABLE_NAME))) return { ok: true, data: { docs: [], versions: 0, folders: 0 } };
+        const { docs, ids } = inside(await readList(), aId);
+        const versions = docs.length ? Number((await read(`SELECT COUNT(*) FROM ${table()} WHERE DOC_ID IN (${inList(idsOf(docs))})`))[0]?.[0] ?? 0) : 0;
+        return { ok: true, data: { docs, versions, folders: ids.length - 1 } };
     });
 
-/** Deletes the workspace with the documents in it, which are to be those the caller knows of, at those versions. The last one stays. */
+/** Deletes the workspace or folder with the folders and documents in it, which documents are to be those the caller knows of, at those versions. The last workspace stays. */
 export const deleteWorkspace = (aId: string, aExpected: readonly Pick<WorkspaceDoc, 'id' | 'version'>[]) =>
     answer<undefined>(async () => {
-        const { docs, workspaces } = await readList();
-        if (!workspaces.some(({ id }) => id === aId)) return { ok: true, data: undefined };
-        const sDocs = docs.filter(({ workspace }) => workspace === aId);
+        const sList = await readList();
+        const sTarget = sList.workspaces.find(({ id }) => id === aId);
+        if (!sTarget) return { ok: true, data: undefined };
+        const { ids, docs: sDocs } = inside(sList, aId);
+        const sIsLast = !sTarget.parent && sList.workspaces.filter(({ parent }) => !parent).length < 2;
         const isKnown = ({ id, version }: WorkspaceDoc) => aExpected.some((aDoc) => aDoc.id === id && aDoc.version === version);
-        if (workspaces.length < 2 || sDocs.length !== aExpected.length || !sDocs.every(isKnown)) return CONFLICT;
-        if (sDocs.length) await write(`DELETE FROM ${table()} WHERE DOC_ID IN (${inList(sDocs)})`);
+        if (sIsLast || sDocs.length !== aExpected.length || !sDocs.every(isKnown)) return CONFLICT;
+        if (sDocs.length) await write(`DELETE FROM ${table()} WHERE DOC_ID IN (${inList(idsOf(sDocs))})`);
         // one saved in between stays, and the workspace with it
-        if ((await contentsOf(aId)).length) return CONFLICT;
-        await write(`DELETE FROM ${table()} WHERE DOC_ID = ${sqlString(aId)} AND KIND = '${WORKSPACE_KIND}'`);
+        const sLeft = await readList();
+        if (sLeft.docs.some(({ workspace }) => ids.includes(workspace))) return CONFLICT;
+        await write(`DELETE FROM ${table()} WHERE DOC_ID IN (${inList(ids)}) AND KIND = '${WORKSPACE_KIND}'`);
         return { ok: true, data: undefined };
     });

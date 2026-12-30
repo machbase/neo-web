@@ -987,6 +987,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
             height: 14px;
         }
     }
+
+    > span {
+        max-width: min(240px, 14vw);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 
 button.place {

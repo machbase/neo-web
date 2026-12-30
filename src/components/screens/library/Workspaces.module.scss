@@ -16,6 +16,15 @@
     }
 }
 
+// a workspace or a folder to save in
+.option {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 // twice: over the dialogs' own text, and their lists
 .refused.refused.refused {
     margin: 0;

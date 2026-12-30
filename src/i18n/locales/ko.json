@@ -10534,7 +10534,7 @@
                     "aria-label": "{{name}} 메뉴"
                 },
                 "add-here": {
-                    "tooltip": "이 작업 공간에 문서 추가"
+                    "tooltip": "이 작업 공간에 추가"
                 },
                 "create": {
                     "title": "새 작업 공간",
@@ -10553,7 +10553,7 @@
                     "error": "같은 이름의 작업 공간이 있습니다."
                 },
                 "gone": {
-                    "error": "이 작업 공간은 삭제되었습니다. 다시 고르세요."
+                    "error": "선택한 위치가 삭제되었습니다. 다시 고르세요."
                 },
                 "unavailable": {
                     "error": "저장 테이블에 칸을 추가하지 못해 작업 공간을 나눌 수 없습니다."
@@ -10565,8 +10565,8 @@
                     "label": "새 작업 공간 이름"
                 },
                 "move": {
-                    "title": "다른 작업 공간으로 옮기기",
-                    "aria-label": "옮길 작업 공간",
+                    "title": "다른 위치로 옮기기",
+                    "aria-label": "옮길 위치",
                     "hint": "저장한 버전도 함께 옮겨집니다.",
                     "label": "옮기기",
                     "success": "옮겼습니다: {{name}}",
@@ -10576,7 +10576,7 @@
                     "label": "지금 위치"
                 },
                 "move-taken": {
-                    "error": "그 작업 공간에 같은 이름의 문서가 있습니다."
+                    "error": "그 위치에 같은 이름의 문서가 있습니다."
                 },
                 "delete": {
                     "title": "작업 공간 삭제",
@@ -10598,6 +10598,47 @@
                 },
                 "delete-unread": {
                     "error": "안에 있는 문서를 확인하지 못했습니다."
+                }
+            },
+            "folder": {
+                "create": {
+                    "title": "새 폴더",
+                    "success": "폴더를 만들었습니다: {{name}}",
+                    "error": "폴더를 만들지 못했습니다."
+                },
+                "rename": {
+                    "title": "폴더 이름 바꾸기",
+                    "error": "폴더의 이름을 바꾸지 못했습니다."
+                },
+                "name": {
+                    "placeholder": "예: 점검 쿼리"
+                },
+                "taken": {
+                    "error": "같은 이름의 폴더가 있습니다."
+                },
+                "add-here": {
+                    "tooltip": "이 폴더에 추가"
+                },
+                "add-document": {
+                    "label": "문서 추가"
+                },
+                "deepest": {
+                    "label": "새 폴더 (5단계까지)"
+                },
+                "delete": {
+                    "title": "폴더 삭제",
+                    "body": "이 폴더와 안의 문서 {{documents}}개, 저장한 버전 {{versions}}개를 모두 삭제합니다. 되돌릴 수 없습니다.",
+                    "success": "폴더를 삭제했습니다: {{name}}",
+                    "error": "폴더를 삭제하지 못했습니다."
+                },
+                "delete-inside": {
+                    "body_other": "안의 폴더 {{countText}}개도 함께 삭제합니다."
+                },
+                "delete-empty": {
+                    "body": "이 폴더에는 문서가 없습니다."
+                },
+                "delete-changed": {
+                    "message": "그 사이 이 폴더의 문서가 바뀌었습니다. 내용을 다시 확인하세요."
                 }
             },
             "unsaved": {

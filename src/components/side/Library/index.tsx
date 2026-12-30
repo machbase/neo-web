@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSetRecoilState } from 'recoil';
-import { LuEllipsis, LuFilter, LuFolderInput, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
-import { getWorkspaceDoc, type Workspace, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { LuEllipsis, LuFilePlus2, LuFilter, LuFolderInput, LuFolderPlus, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
+import { getWorkspaceDoc, withFolders, type Workspace, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
 import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
 import { recordDocument } from '@/components/screens/library/recentDocument';
 import { useShowDocument } from '@/components/screens/library/useDocTab';
-import { useLibrary, workspaceName } from '@/components/screens/library/useLibrary';
+import { pathOf, useLibrary, workspaceName } from '@/components/screens/library/useLibrary';
 import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
 import { workspaceFailureText } from '@/components/screens/library/workspaceFailure';
 import { MoveDocumentModal, WorkspaceDeleteModal, WorkspaceNameModal } from '@/components/screens/library/WorkspaceDialogs';
@@ -23,11 +23,14 @@ import { KindFilterMenu } from './KindFilterMenu';
 import styles from './index.module.scss';
 
 type Place = { x: number; y: number };
-/** A menu: of a document, or of a workspace. */
-type OpenMenu = Place & ({ kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace'; workspace: Workspace });
+/** Folders one in another, under a workspace. */
+const MAX_FOLDER_DEPTH = 5;
+
+/** A menu: of a document, of a workspace or folder, or (`add`) of what is put in one. */
+type OpenMenu = Place & ({ kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace' | 'add'; workspace: Workspace });
 type OpenDialog =
     | { kind: 'add'; workspace: string }
-    | { kind: 'name'; workspace?: Workspace }
+    | { kind: 'name'; workspace?: Workspace; parent?: string }
     | { kind: 'delete'; workspace: Workspace }
     | { kind: 'move'; doc: WorkspaceDoc };
 
@@ -40,7 +43,19 @@ const under = (aButton: HTMLElement): Place => {
 /** Every workspace starts folded. */
 const startsShut = () => true;
 
-/** My workspace (#1610): each workspace as a folder, with its documents, the one changed last first. The picked one opens in the screen. */
+/** A workspace or a folder, with what the list shows of it. */
+interface Branch {
+    workspace: Workspace;
+    name: string;
+    folders: Branch[];
+    /** The documents right in it. */
+    docs: WorkspaceDoc[];
+    /** How many are in it and in the folders under it, and how many of those are found. */
+    count: number;
+    found: number;
+}
+
+/** My workspace (#1610): each workspace as a folder, with its folders and then its documents, the one changed last first. The picked one opens in the screen. */
 export const LibrarySide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
@@ -65,27 +80,39 @@ export const LibrarySide = () => {
     const isFound = (aDoc: WorkspaceDoc) => aDoc.name.toLowerCase().includes(sText) && (!sKinds.size || sKinds.has(aDoc.kind));
     const sIsLooking = !!sText || sKinds.size > 0;
     const { isFolded, toggle, unfold } = useFolds(sIsLooking ? `${sText}\n${[...sKinds].sort().join()}` : '', undefined, startsShut);
-    const sRows = workspaces.map((aOne) => {
-        const sAll = docs.filter(({ workspace }) => workspace === aOne.id);
-        const sFound = sAll.filter(isFound);
+    /** `aIsWhole`: with all that is in it, found or not, as what it is in was found by its own name. */
+    const branchOf = (aOne: Workspace, aIsWhole = false): Branch | undefined => {
         const name = workspaceName(aOne, t);
-        // found by its own name: with all that is in it
-        const isNamed = !!sText && name.toLowerCase().includes(sText);
-        return { workspace: aOne, name, all: sAll, found: sFound, isShown: !sIsLooking || !!sFound.length || isNamed };
-    });
-    const sShown = sRows.filter(({ isShown }) => isShown);
-    const sFoundCount = sRows.reduce((aSum, { found }) => aSum + found.length, 0);
+        const sInside = withFolders(workspaces, aOne.id);
+        const sAll = docs.filter(({ workspace }) => sInside.has(workspace));
+        const sFound = sAll.filter(isFound).length;
+        const sIsWhole = !sIsLooking || (!sFound && (aIsWhole || (!!sText && name.toLowerCase().includes(sText))));
+        const sFolders = workspaces.filter(({ parent }) => parent === aOne.id).flatMap((aFolder) => branchOf(aFolder, sIsWhole) ?? []);
+        if (!sIsWhole && !sFound && !sFolders.length) return;
+        return {
+            workspace: aOne,
+            name,
+            folders: sFolders,
+            docs: sAll.filter((aDoc) => aDoc.workspace === aOne.id && (sIsWhole || isFound(aDoc))),
+            count: sAll.length,
+            found: sFound,
+        };
+    };
+    const sShown = workspaces.filter(({ parent }) => !parent).flatMap((aOne) => branchOf(aOne) ?? []);
+    const sFoundCount = docs.filter(isFound).length;
     // the kinds there are, and any still picked after its last document went
     const sAllKinds = [...new Set([...docs.map(({ kind }) => kind), ...sKinds])].sort((a, b) => kindName(a, t).localeCompare(kindName(b, t)));
     // once read there is always a workspace to show: the default one at least, empty or not
     const sIsUnread = loadedAt === undefined && !docs.length;
 
-    // a document another screen shows may be in a folded workspace
-    const sCurrentIn = sIsScreenOpen ? docs.find(({ id }) => id === currentId)?.workspace : undefined;
+    // a document another screen shows may be in a folded workspace, or folder
+    const sCurrentIn = pathOf(workspaces, sIsScreenOpen ? docs.find(({ id }) => id === currentId)?.workspace : undefined)
+        .map(({ id }) => id)
+        .join();
     useEffect(() => {
-        if (sCurrentIn) unfold(sCurrentIn);
+        if (sCurrentIn) unfold(...sCurrentIn.split(','));
     }, [currentId, sCurrentIn, unfold]);
-    // a workspace just made has the focus, for what comes next: it is the last of the list
+    // a workspace or folder just made has the focus, for what comes next
     const sList = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!sCreated) return;
@@ -149,6 +176,30 @@ export const LibrarySide = () => {
             );
         }
         const { workspace } = aMenu;
+        if (aMenu.kind === 'add') {
+            const sPath = pathOf(workspaces, workspace.id);
+            const sIsDeepest = sPath.length > MAX_FOLDER_DEPTH;
+            return (
+                <>
+                    <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'add', workspace: workspace.id }))} data-testid="library-menu-add-document">
+                        <LuFilePlus2 size={14} />
+                        <span>{t('workspace.library.folder.add-document.label')}</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Item
+                        disabled={sIsDeepest}
+                        onClick={fromMenu(() => {
+                            // the new one is to be seen
+                            unfold(...sPath.map(({ id }) => id));
+                            setDialog({ kind: 'name', parent: workspace.id });
+                        })}
+                        data-testid="library-menu-add-folder"
+                    >
+                        <LuFolderPlus size={14} />
+                        <span>{t(sIsDeepest ? 'workspace.library.folder.deepest.label' : 'workspace.library.folder.create.title')}</span>
+                    </ContextMenu.Item>
+                </>
+            );
+        }
         return (
             <>
                 <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'name', workspace }))} data-testid="library-menu-rename-workspace">
@@ -157,7 +208,7 @@ export const LibrarySide = () => {
                 </ContextMenu.Item>
                 <hr className={styles.rule} />
                 <ContextMenu.Item
-                    disabled={workspaces.length < 2}
+                    disabled={!workspace.parent && workspaces.filter(({ parent }) => !parent).length < 2}
                     onClick={fromMenu(() => setDialog({ kind: 'delete', workspace }))}
                     data-testid="library-menu-delete-workspace"
                 >
@@ -172,9 +223,102 @@ export const LibrarySide = () => {
     const dialog = () => {
         if (!sDialog) return null;
         if (sDialog.kind === 'add') return <AddDocumentModal workspace={sDialog.workspace} onClose={close} />;
-        if (sDialog.kind === 'name') return <WorkspaceNameModal workspace={sDialog.workspace} onClose={close} onCreated={setCreated} />;
+        if (sDialog.kind === 'name') return <WorkspaceNameModal workspace={sDialog.workspace} parent={sDialog.parent ?? sDialog.workspace?.parent} onClose={close} onCreated={setCreated} />;
         if (sDialog.kind === 'delete') return <WorkspaceDeleteModal workspace={sDialog.workspace} onClose={close} />;
         return <MoveDocumentModal doc={sDialog.doc} onClose={close} />;
+    };
+
+    /** What a row's button opens is under it. */
+    const openUnder = (kind: 'workspace' | 'add', workspace: Workspace) => (aEvent: React.MouseEvent<HTMLElement>) => {
+        aEvent.stopPropagation();
+        setMenu({ kind, workspace, ...under(aEvent.currentTarget) });
+    };
+    const branch = ({ workspace, name, folders, docs: aDocs, count, found }: Branch, aDepth = 0): ReactNode => {
+        const { id } = workspace;
+        const sIsOpen = !isFolded(id);
+        const sCount = formatCount(count);
+        // a button's tooltip goes with the press: it would stay over what opens
+        const isOpenMenu = (kind: 'workspace' | 'add') => sMenu?.kind === kind && sMenu.workspace.id === id;
+        const sAddHere = t(workspace.parent ? 'workspace.library.folder.add-here.tooltip' : 'workspace.library.workspace.add-here.tooltip');
+        const sMenuLabel = t('workspace.library.workspace.menu.aria-label', { name });
+        return (
+            <div key={id} role="group" aria-label={name} data-workspace={id}>
+                <Side.Item
+                    depth={aDepth}
+                    data-testid={`library-workspace-${id}`}
+                    className={styles.workspace}
+                    onClick={() => toggle(id)}
+                    onContextMenu={(aEvent) => {
+                        aEvent.preventDefault();
+                        setMenu({ kind: 'workspace', workspace, x: aEvent.clientX, y: aEvent.clientY });
+                    }}
+                >
+                    <Side.ItemContent>
+                        <Side.ItemIcon>{icons(sIsOpen ? 'openDirectory' : 'closedDirectory')}</Side.ItemIcon>
+                        <Side.ItemText>{name}</Side.ItemText>
+                    </Side.ItemContent>
+                    <Side.ItemMeta className={styles.count}>
+                        {sIsLooking && found ? `${formatCount(found)}/${sCount}` : t('workspace.library.workspace.count.label', { count, countText: sCount })}
+                    </Side.ItemMeta>
+                    <Side.ItemAction tooltip={isOpenMenu('add') ? undefined : sAddHere}>
+                        <Button
+                            size="side"
+                            variant="ghost"
+                            className={styles.act}
+                            icon={<LuPlus size={16} />}
+                            aria-label={sAddHere}
+                            aria-haspopup="menu"
+                            data-testid={`library-workspace-add-${id}`}
+                            onClick={openUnder('add', workspace)}
+                        />
+                    </Side.ItemAction>
+                    <Side.ItemAction tooltip={isOpenMenu('workspace') ? undefined : sMenuLabel}>
+                        <Button
+                            size="side"
+                            variant="ghost"
+                            className={styles.act}
+                            icon={<LuEllipsis size={16} />}
+                            aria-label={sMenuLabel}
+                            aria-haspopup="menu"
+                            data-testid={`library-workspace-menu-${id}`}
+                            onClick={openUnder('workspace', workspace)}
+                        />
+                    </Side.ItemAction>
+                    <Side.ItemArrow isOpen={sIsOpen} />
+                </Side.Item>
+                {sIsOpen ? (
+                    <>
+                        {folders.map((aFolder) => branch(aFolder, aDepth + 1))}
+                        {aDocs.map((aDoc) => (
+                            <Side.Item
+                                key={aDoc.id}
+                                depth={aDepth + 1}
+                                data-testid={`library-item-${aDoc.id}`}
+                                active={sIsScreenOpen && aDoc.id === currentId}
+                                onClick={() => {
+                                    recordDocument(aDoc);
+                                    showDocument(aDoc.id);
+                                }}
+                                onContextMenu={(aEvent) => {
+                                    aEvent.preventDefault();
+                                    setMenu({ kind: 'doc', doc: aDoc, x: aEvent.clientX, y: aEvent.clientY });
+                                }}
+                            >
+                                <Side.ItemContent>
+                                    <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
+                                    <Side.ItemText description={shortTime(aDoc.updated)}>{aDoc.name}</Side.ItemText>
+                                </Side.ItemContent>
+                            </Side.Item>
+                        ))}
+                        {folders.length || aDocs.length ? null : (
+                            <p className={styles.note} style={{ '--side-depth': aDepth + 1 } as CSSProperties}>
+                                {t('workspace.library.workspace.empty.message')}
+                            </p>
+                        )}
+                    </>
+                ) : null}
+            </div>
+        );
     };
 
     return (
@@ -234,7 +378,7 @@ export const LibrarySide = () => {
                         <Button.Group>
                             <Button
                                 // its tooltip goes with the press: over the dialog it would stay
-                                key={String(sDialog?.kind === 'name')}
+                                key={String(sDialog?.kind === 'name' && !sDialog.parent)}
                                 size="side"
                                 variant="ghost"
                                 icon={<LuPlus size={16} />}
@@ -260,92 +404,7 @@ export const LibrarySide = () => {
                         <div ref={sList}>
                             {sIsUnread
                                 ? null
-                                : sShown.map(({ workspace, name, all, found }) => {
-                                      const { id } = workspace;
-                                      const sIsOpen = !isFolded(id);
-                                      const sDocs = found.length || !sIsLooking ? found : all;
-                                      const sCount = formatCount(all.length);
-                                      // a button's tooltip goes with the press: it would stay over what opens
-                                      const sIsAdding = sDialog?.kind === 'add' && sDialog.workspace === id;
-                                      const sIsMenuOpen = sMenu?.kind === 'workspace' && sMenu.workspace.id === id;
-                                      return (
-                                          <div key={id} role="group" aria-label={name} data-workspace={id}>
-                                              <Side.Item
-                                                  data-testid={`library-workspace-${id}`}
-                                                  className={styles.workspace}
-                                                  onClick={() => toggle(id)}
-                                                  onContextMenu={(aEvent) => {
-                                                      aEvent.preventDefault();
-                                                      setMenu({ kind: 'workspace', workspace, x: aEvent.clientX, y: aEvent.clientY });
-                                                  }}
-                                              >
-                                                  <Side.ItemContent>
-                                                      <Side.ItemIcon>{icons(sIsOpen ? 'openDirectory' : 'closedDirectory')}</Side.ItemIcon>
-                                                      <Side.ItemText>{name}</Side.ItemText>
-                                                  </Side.ItemContent>
-                                                  <Side.ItemMeta className={styles.count}>
-                                                      {sIsLooking && found.length
-                                                          ? `${formatCount(found.length)}/${sCount}`
-                                                          : t('workspace.library.workspace.count.label', { count: all.length, countText: sCount })}
-                                                  </Side.ItemMeta>
-                                                  <Side.ItemAction tooltip={sIsAdding ? undefined : t('workspace.library.workspace.add-here.tooltip')}>
-                                                      <Button
-                                                          size="side"
-                                                          variant="ghost"
-                                                          className={styles.act}
-                                                          icon={<LuPlus size={16} />}
-                                                          aria-label={t('workspace.library.workspace.add-here.tooltip')}
-                                                          data-testid={`library-workspace-add-${id}`}
-                                                          onClick={(aEvent) => {
-                                                              aEvent.stopPropagation();
-                                                              setDialog({ kind: 'add', workspace: id });
-                                                          }}
-                                                      />
-                                                  </Side.ItemAction>
-                                                  <Side.ItemAction tooltip={sIsMenuOpen ? undefined : t('workspace.library.workspace.menu.aria-label', { name })}>
-                                                      <Button
-                                                          size="side"
-                                                          variant="ghost"
-                                                          className={styles.act}
-                                                          icon={<LuEllipsis size={16} />}
-                                                          aria-label={t('workspace.library.workspace.menu.aria-label', { name })}
-                                                          aria-haspopup="menu"
-                                                          data-testid={`library-workspace-menu-${id}`}
-                                                          onClick={(aEvent) => {
-                                                              aEvent.stopPropagation();
-                                                              setMenu({ kind: 'workspace', workspace, ...under(aEvent.currentTarget) });
-                                                          }}
-                                                      />
-                                                  </Side.ItemAction>
-                                                  <Side.ItemArrow isOpen={sIsOpen} />
-                                              </Side.Item>
-                                              {!sIsOpen
-                                                  ? null
-                                                  : sDocs.map((aDoc) => (
-                                                        <Side.Item
-                                                            key={aDoc.id}
-                                                            depth={1}
-                                                            data-testid={`library-item-${aDoc.id}`}
-                                                            active={sIsScreenOpen && aDoc.id === currentId}
-                                                            onClick={() => {
-                                                                recordDocument(aDoc);
-                                                                showDocument(aDoc.id);
-                                                            }}
-                                                            onContextMenu={(aEvent) => {
-                                                                aEvent.preventDefault();
-                                                                setMenu({ kind: 'doc', doc: aDoc, x: aEvent.clientX, y: aEvent.clientY });
-                                                            }}
-                                                        >
-                                                            <Side.ItemContent>
-                                                                <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
-                                                                <Side.ItemText description={shortTime(aDoc.updated)}>{aDoc.name}</Side.ItemText>
-                                                            </Side.ItemContent>
-                                                        </Side.Item>
-                                                    ))}
-                                              {sIsOpen && !all.length ? <p className={styles.note}>{t('workspace.library.workspace.empty.message')}</p> : null}
-                                          </div>
-                                      );
-                                  })}
+                                : sShown.map((aOne) => branch(aOne))}
                             {sIsLooking && !sShown.length && !sIsUnread ? <p className={styles.none}>{t('workspace.library.no-match.message')}</p> : null}
                         </div>
                     </Side.List>

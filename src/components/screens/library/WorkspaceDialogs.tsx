@@ -6,6 +6,7 @@ import {
     getWorkspaceContents,
     moveWorkspaceDoc,
     renameWorkspace,
+    withFolders,
     type Workspace,
     type WorkspaceContents,
     type WorkspaceDoc,
@@ -19,17 +20,30 @@ import { isBoardSaved } from '@/utils/boardSaveStatus';
 import icons from '@/utils/icons';
 import { docLinkOf } from './docTab';
 import { DocumentDialog } from './DocumentDialog';
-import { useLibrary, workspaceName } from './useLibrary';
+import { pathName, pathOf, useLibrary, workspaceName } from './useLibrary';
 import { MAX_WORKSPACE_NAME, workspaceNameError } from './WorkspaceField';
 import { workspaceFailureText } from './workspaceFailure';
 import dialog from '../shared/Dialog.module.scss';
 import list from '../shared/PickList.module.scss';
 import styles from './Workspaces.module.scss';
 
-/** Names a new workspace, or (`workspace`) gives one another name. */
-export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspace?: Workspace; onClose: () => void; onCreated?: (aId: string) => void }) => {
+/** How the dialogs of a workspace and those of a folder say it. */
+const wordsOf = (aIsFolder: boolean) => (aIsFolder ? 'workspace.library.folder' : 'workspace.library.workspace');
+
+interface WorkspaceNameModalProps {
+    /** The one given another name; none for a new one. */
+    workspace?: Workspace;
+    /** What a new folder is made in; none for a new workspace. */
+    parent?: string;
+    onClose: () => void;
+    onCreated?: (aId: string) => void;
+}
+
+/** Names a new workspace or folder, or gives one another name. */
+export const WorkspaceNameModal = ({ workspace, parent = workspace?.parent, onClose, onCreated }: WorkspaceNameModalProps) => {
     const { t } = useTranslation();
     const { reload, addWorkspace, renameRow } = useLibrary();
+    const sWords = wordsOf(!!parent);
     const [sName, setName] = useState(() => (workspace ? workspaceName(workspace, t) : ''));
     const [sError, setError] = useState('');
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
@@ -48,7 +62,8 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
         const sReason = sList?.ok
             ? workspaceNameError(
                   sNew,
-                  sList.data.workspaces.filter(({ id }) => id !== workspace?.id).map((aOne) => workspaceName(aOne, t)),
+                  sList.data.workspaces.filter((aOne) => aOne.id !== workspace?.id && aOne.parent === parent).map((aOne) => workspaceName(aOne, t)),
+                  !!parent,
               )
             : '';
         if (!sList?.ok || sReason) {
@@ -56,14 +71,14 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
             setError(sReason);
             return sList && !sList.ok ? setFailure(sList) : undefined;
         }
-        const sResult = await (workspace ? renameWorkspace(workspace.id, sNew) : createWorkspace(sNew)).catch(() => undefined);
+        const sResult = await (workspace ? renameWorkspace(workspace.id, sNew) : createWorkspace(sNew, parent)).catch(() => undefined);
         setIsBusy(false);
         if (!sResult) return;
         if (!sResult.ok) return setFailure(sResult);
         if (workspace) renameRow(workspace.id, sNew);
         else if (sResult.data) {
             addWorkspace(sResult.data);
-            showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.create.success', { name: sNew }), { id: 'library-workspace' });
+            showTranslatedToast(Toast.success, (aT) => aT(`${sWords}.create.success`, { name: sNew }), { id: 'library-workspace' });
         }
         onClose();
         if (sResult.data) onCreated?.(sResult.data.id);
@@ -71,7 +86,7 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
 
     return (
         <DocumentDialog
-            title={t(workspace ? 'workspace.library.workspace.rename.title' : 'workspace.library.workspace.create.title')}
+            title={t(`${sWords}.${workspace ? 'rename' : 'create'}.title`)}
             isBusy={sIsBusy}
             onClose={onClose}
             className={dialog.ground}
@@ -94,7 +109,7 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
                 autoComplete="off"
                 maxLength={MAX_WORKSPACE_NAME}
                 value={sName}
-                placeholder={t('workspace.library.workspace.name.placeholder')}
+                placeholder={t(`${sWords}.name.placeholder`)}
                 error={sError ? t(sError) : undefined}
                 onChange={(aEvent) => {
                     setName(aEvent.target.value);
@@ -105,7 +120,7 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
             />
             {sFailure ? (
                 <Alert
-                    title={t(workspace ? 'workspace.library.workspace.rename.error' : 'workspace.library.workspace.create.error')}
+                    title={t(`${sWords}.${workspace ? 'rename' : 'create'}.error`)}
                     message={sFailure.cause === 'missing' ? t('workspace.library.workspace.gone.error') : workspaceFailureText(sFailure, t)}
                 />
             ) : null}
@@ -113,7 +128,7 @@ export const WorkspaceNameModal = ({ workspace, onClose, onCreated }: { workspac
     );
 };
 
-/** Deletes a workspace with all that is in it: what that is, is read as the dialog opens. */
+/** Deletes a workspace or a folder with all that is in it: what that is, is read as the dialog opens. */
 export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Workspace; onClose: () => void }) => {
     const { t } = useTranslation();
     const { reload, drop, currentId, pick } = useLibrary();
@@ -124,6 +139,7 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
     const [sIsDeleting, setIsDeleting] = useState(false);
     const sName = workspaceName(workspace, t);
+    const sWords = wordsOf(!!workspace.parent);
 
     const sIsLive = useRef(true);
     const readContents = useCallback(async () => {
@@ -154,7 +170,7 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
             if (sContents.docs.some(({ id }) => id === currentId)) pick('');
             for (const { id } of sContents.docs) drop(id);
             void reload();
-            showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.delete.success', { name: sName }), { id: 'library-workspace' });
+            showTranslatedToast(Toast.success, (aT) => aT(`${sWords}.delete.success`, { name: sName }), { id: 'library-workspace' });
             return onClose();
         }
         // what is there now, for the next try to be of
@@ -166,10 +182,18 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
     const body = () => {
         if (sUnread && !sContents) return <Alert title={t('workspace.library.workspace.delete-unread.error')} message={workspaceFailureText(sUnread, t)} />;
         if (!sContents) return <p role="status">{t('workspace.library.workspace.delete-reading.message')}</p>;
-        if (!sContents.docs.length) return <p>{t('workspace.library.workspace.delete-empty.body')}</p>;
+        const sFolders = sContents.folders ? ` ${t('workspace.library.folder.delete-inside.body', { count: sContents.folders, countText: formatCount(sContents.folders) })}` : '';
+        if (!sContents.docs.length)
+            return (
+                <p>
+                    {t(`${sWords}.delete-empty.body`)}
+                    {sFolders}
+                </p>
+            );
         return (
             <p>
-                {t('workspace.library.workspace.delete.body', { documents: formatCount(sContents.docs.length), versions: formatCount(sContents.versions) })}
+                {t(`${sWords}.delete.body`, { documents: formatCount(sContents.docs.length), versions: formatCount(sContents.versions) })}
+                {sFolders}
                 {sHasUnsaved ? (
                     <>
                         {' '}
@@ -182,7 +206,7 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
 
     return (
         <DocumentDialog
-            title={t('workspace.library.workspace.delete.title')}
+            title={t(`${sWords}.delete.title`)}
             isBusy={sIsDeleting}
             onClose={onClose}
             className={dialog.ground}
@@ -204,15 +228,15 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
             {body()}
             {sFailure ? (
                 <Alert
-                    title={t('workspace.library.workspace.delete.error')}
-                    message={sFailure.cause === 'conflict' ? t('workspace.library.workspace.delete-changed.message') : workspaceFailureText(sFailure, t)}
+                    title={t(`${sWords}.delete.error`)}
+                    message={sFailure.cause === 'conflict' ? t(`${sWords}.delete-changed.message`) : workspaceFailureText(sFailure, t)}
                 />
             ) : null}
         </DocumentDialog>
     );
 };
 
-/** Puts a document in another workspace, its versions with it. One that has a document of the same name does not take it. */
+/** Puts a document in another workspace or folder, its versions with it. One that has a document of the same name does not take it. */
 export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'id' | 'name' | 'workspace'>; onClose: () => void }) => {
     const { t } = useTranslation();
     const { docs, workspaces, reload } = useLibrary();
@@ -237,7 +261,7 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
         if (!sResult) return;
         if (!sResult.ok) return setFailure(sResult);
         if (!sCanMove) return;
-        showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.move.success', { name: workspaceName(sTarget, aT) }), { id: 'library-workspace' });
+        showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.move.success', { name: pathName(workspaces, sPicked, aT) }), { id: 'library-workspace' });
         onClose();
     };
 
@@ -285,7 +309,9 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
             >
                 {workspaces.map((aOne, aIndex) => {
                     const { id } = aOne;
-                    const sCount = docs.filter(({ workspace }) => workspace === id).length;
+                    const sDepth = pathOf(workspaces, id).length - 1;
+                    const sInside = withFolders(workspaces, id);
+                    const sCount = docs.filter(({ workspace }) => sInside.has(workspace)).length;
                     return (
                         <button
                             key={id}
@@ -294,12 +320,13 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
                             aria-checked={id === sPicked}
                             tabIndex={id === sPicked || (!sTarget && aIndex === 0) ? 0 : -1}
                             autoFocus={id === sPicked}
+                            style={sDepth ? { paddingLeft: 10 + sDepth * 18 } : undefined}
                             onClick={() => setPicked(id)}
                             data-testid={`library-move-${id}`}
                         >
                             <i aria-hidden>{icons('closedDirectory')}</i>
                             <span>
-                                <b title={workspaceName(aOne, t)}>{workspaceName(aOne, t)}</b>
+                                <b title={pathName(workspaces, id, t)}>{workspaceName(aOne, t)}</b>
                             </span>
                             <small>
                                 {id === sNow.workspace

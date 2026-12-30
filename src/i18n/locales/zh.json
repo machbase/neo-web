@@ -10541,7 +10541,7 @@
                     "aria-label": "{{name}} 菜单"
                 },
                 "add-here": {
-                    "tooltip": "向此工作区添加文档"
+                    "tooltip": "添加到此工作区"
                 },
                 "create": {
                     "title": "新建工作区",
@@ -10560,7 +10560,7 @@
                     "error": "已有同名工作区。"
                 },
                 "gone": {
-                    "error": "此工作区已被删除。请重新选择。"
+                    "error": "所选位置已被删除。请重新选择。"
                 },
                 "unavailable": {
                     "error": "无法为保存用的表添加列，因此不能划分工作区。"
@@ -10572,8 +10572,8 @@
                     "label": "新工作区名称"
                 },
                 "move": {
-                    "title": "移动到其他工作区",
-                    "aria-label": "目标工作区",
+                    "title": "移动到其他位置",
+                    "aria-label": "目标位置",
                     "hint": "已保存的版本会一起移动。",
                     "label": "移动",
                     "success": "已移动到：{{name}}",
@@ -10583,7 +10583,7 @@
                     "label": "当前位置"
                 },
                 "move-taken": {
-                    "error": "该工作区中已有同名文档。"
+                    "error": "该位置已有同名文档。"
                 },
                 "delete": {
                     "title": "删除工作区",
@@ -10605,6 +10605,47 @@
                 },
                 "delete-unread": {
                     "error": "无法确认其中的文档。"
+                }
+            },
+            "folder": {
+                "create": {
+                    "title": "新建文件夹",
+                    "success": "已创建文件夹：{{name}}",
+                    "error": "文件夹未创建。"
+                },
+                "rename": {
+                    "title": "重命名文件夹",
+                    "error": "文件夹未重命名。"
+                },
+                "name": {
+                    "placeholder": "例如：点检查询"
+                },
+                "taken": {
+                    "error": "已有同名文件夹。"
+                },
+                "add-here": {
+                    "tooltip": "添加到此文件夹"
+                },
+                "add-document": {
+                    "label": "添加文档"
+                },
+                "deepest": {
+                    "label": "新建文件夹（最多 5 级）"
+                },
+                "delete": {
+                    "title": "删除文件夹",
+                    "body": "将删除此文件夹及其中的 {{documents}} 个文档和所有 {{versions}} 个已保存的版本。此操作无法撤销。",
+                    "success": "已删除文件夹：{{name}}",
+                    "error": "文件夹未删除。"
+                },
+                "delete-inside": {
+                    "body_other": "其中的 {{countText}} 个文件夹也会一起删除。"
+                },
+                "delete-empty": {
+                    "body": "此文件夹中没有文档。"
+                },
+                "delete-changed": {
+                    "message": "此文件夹中的文档已发生变化。请重新确认内容。"
                 }
             },
             "unsaved": {

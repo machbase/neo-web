@@ -23,7 +23,7 @@ import { renameDocument } from './library/recentDocument';
 import { exportName, SaveResultModal, type ExportSource } from './library/SaveResultModal';
 import { useDocRuns } from './library/useDocRuns';
 import { useDocument } from './library/useDocument';
-import { useLibrary, usePutRow } from './library/useLibrary';
+import { pathName, pathOf, workspaceName, useLibrary, usePutRow } from './library/useLibrary';
 import { useOpenDocument } from './library/useOpenDocument';
 import { useRename } from './library/useRename';
 import { useNewDocument } from './library/useNewDocument';
@@ -74,7 +74,7 @@ const CONFLICT_TOASTS: Readonly<Record<Conflict['action'], string>> = {
 export const LibraryScreen = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { docs, loadedAt, loading, error, currentId, workspaces, workspaceNameOf, reload, put, drop, pick } = useLibrary();
+    const { docs, loadedAt, loading, error, currentId, workspaces, reload, put, drop, pick } = useLibrary();
     const sSummary = docs.find((aDoc) => aDoc.id === currentId);
     const doc = useDocument(currentId, sSummary);
     const putRow = usePutRow();
@@ -417,11 +417,12 @@ export const LibraryScreen = () => {
     const sNotes = !sChange ? [] : [shortTime(sChange.at), actionNote(sChange, t)];
 
     // the list tells where it is: the view may be from before it was moved
-    const sWorkspace = workspaceNameOf(currentId);
+    const sPath = pathOf(workspaces, sSummary?.workspace);
+    const sWorkspace = sPath.at(-1);
     const sPlace = sWorkspace && (
         <>
             <i aria-hidden>{icons('closedDirectory')}</i>
-            {sWorkspace}
+            <span title={pathName(workspaces, sWorkspace.id, t)}>{workspaceName(sWorkspace, t)}</span>
         </>
     );
     const sMeta = (
