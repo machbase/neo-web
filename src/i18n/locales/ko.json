@@ -816,7 +816,7 @@
             "label": "셸"
         },
         "bridge": {
-            "label": "브리지 및 MQTT"
+            "label": "브리지"
         },
         "timer": {
             "label": "타이머"

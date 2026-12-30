@@ -109,7 +109,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         items: [
             screen('import', SCREEN_ICONS.import),
             screen('loads', SCREEN_ICONS.loads),
-            panel('bridge', 'Bridges & MQTT', LuPlug, 'BRIDGE'),
+            panel('bridge', 'Bridges', LuPlug, 'BRIDGE'),
             panel('timer', 'Timers', LuTimer, 'TIMER'),
         ],
     },
