@@ -23,7 +23,7 @@ import {
     type CatalogTableKind,
     type CatalogTag,
 } from './catalog';
-import { isInstant, isLocalTime, isTextFile, readStageHead, stageSource, ZONE, type StageColumn } from './stages';
+import { type FileRef, isInstant, isLocalTime, isTextFile, readStageHead, stageSource, withFormat, ZONE, type StageColumn } from './stages';
 import { NoAnswerError, readRows, StatementError } from './sysTable';
 
 // What the analysis studio (#1610) reads: a tag of a table, a time-ordered table, and a stage file as the same thing —
@@ -357,11 +357,11 @@ interface TimeColumn {
  * Blanks of a text file are no value; without saying so a column with one is read as text. The option goes in as it is:
  * READ takes its own literal, and `""` written the way sqlString writes it is refused.
  */
-const fileSource = (aFile: StageFileRef) => (isTextFile(aFile) ? stageSource(aFile).replace(/\)$/, `, 'null_values=""')`) : stageSource(aFile));
+const fileSource = (aFile: FileRef) => (isTextFile(aFile) ? stageSource(aFile).replace(/\)$/, `, 'null_values=""')`) : stageSource(aFile));
 const UNIT_NS = { s: 1_000_000_000, ms: 1_000_000, us: 1000, ns: 1 } as const;
 const HEAD_ROWS = 50;
 
-const timeColumns = async (aFile: StageFileRef, aColumns: readonly StageColumn[], aRows: readonly unknown[][]): Promise<TimeColumn[]> => {
+const timeColumns = async (aFile: FileRef, aColumns: readonly StageColumn[], aRows: readonly unknown[][]): Promise<TimeColumn[]> => {
     const sample = (aFrom: readonly unknown[][], aIndex: number) =>
         aFrom
             .map((aRow) => aRow[aIndex])
@@ -441,7 +441,8 @@ export const clockSql = (aClock: string, aZone: string, [aFrom, aTo]: CatalogRan
     return `(CASE ${sCases.join(' ')} ELSE ${inZone(sOffset)} END)`;
 };
 
-const describeFile = async (aFile: StudioFile, aZone: string, aSignal?: AbortSignal): Promise<SourceInfo> => {
+const describeFile = async (aSource: StudioFile, aZone: string, aSignal?: AbortSignal): Promise<SourceInfo> => {
+    const aFile = await withFormat(aSource);
     const from = fileSource(aFile);
     const { columns: sNames, types, rows } = await queryStudio(`SELECT * FROM ${from} LIMIT ${HEAD_ROWS}`, aSignal);
     const columns = sNames.map((name, i): StageColumn => ({ name, type: types[i] }));

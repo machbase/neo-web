@@ -8,6 +8,7 @@ import { StageModal } from '@/components/screens/shared/StageModal';
 import { StageDialog, type StageAsk } from '@/components/screens/stages/StageDialogs';
 import { canManageStage, extensionOf, failureText, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
 import { firstFile, useStages, type StageFolder } from '@/components/screens/stages/useStages';
+import { searchNote, useStageSearch, withFound } from '@/components/screens/stages/useStageSearch';
 import { Button, ContextMenu, Side } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
@@ -38,6 +39,7 @@ export const StagesSide = () => {
 
     const sText = sQuery.trim().toLowerCase();
     const { isFolded, toggle, unfold } = useFolds(sText);
+    const search = useStageSearch(folders.filter(({ isCut }) => isCut).map(({ stage }) => stage), sText, loadedAt);
     const sCurrent = sTarget ?? firstFile(folders);
     // a file another screen asked for may be in a folded stage, or far down the list
     const sList = useRef<HTMLDivElement>(null);
@@ -48,10 +50,14 @@ export const StagesSide = () => {
     useEffect(() => {
         if (sIsListed) sList.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' });
     }, [sTarget, sIsListed, sIsScreenOpen]);
-    const sShown = folders.map((aFolder) => ({ folder: aFolder, files: (aFolder.files ?? []).filter(({ path }) => path.toLowerCase().includes(sText)) }));
-    // searched for a file: a stage that has none like it steps aside, one whose files are not all here to be searched does not
+    const sShown = folders.map((folder) => {
+        const { stage, files = [], isCut } = folder;
+        const sAll = sText && isCut ? withFound(files, search.found.filter((aFile) => aFile.stage === stage)) : files;
+        return { folder, files: sAll.filter(({ path }) => path.toLowerCase().includes(sText)), note: isCut ? searchNote([stage], sText, search, t) : undefined };
+    });
+    // searched for a file: a stage that has none like it steps aside, one whose files are not all searched does not
     const sFound = sText
-        ? sShown.filter(({ folder, files }) => files.length || folder.reason || folder.isCut || (folder.loading && !folder.files))
+        ? sShown.filter(({ folder, files, note }) => files.length || folder.reason || note || (folder.loading && !folder.files))
         : sShown;
     // the row of a dropped stage had the focus, or gave it to the dialog: it goes to the one that took its place among those found
     const sSeen = useRef(dropped);
@@ -120,7 +126,7 @@ export const StagesSide = () => {
                     />
                     <Side.List>
                         <div ref={sList}>
-                            {sFound.map(({ folder, files }) => {
+                            {sFound.map(({ folder, files, note }) => {
                                 const { stage, canRead, isWritable } = folder;
                                 const sCanManage = canManageStage(stage);
                                 const sIsOpen = !isFolded(stage);
@@ -188,9 +194,7 @@ export const StagesSide = () => {
                                                         </Side.ItemContent>
                                                     </Side.Item>
                                                 ))}
-                                                {folder.isCut ? (
-                                                    <p className={`${styles.note} ${styles.inside}`}>{t('workspace.stages.folder.more.message')}</p>
-                                                ) : null}
+                                                {note ? <p className={`${styles.note} ${styles.inside}`}>{note}</p> : null}
                                             </>
                                         )}
                                     </div>

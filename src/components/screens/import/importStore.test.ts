@@ -2364,3 +2364,17 @@ it('records distinct job status and spec.cleared/cause for clear refused, clear 
     sAddJob.mockRestore();
     sUpdateJob.mockRestore();
 });
+
+it('reads a TXT as what it holds: JSON records, or text cut by a separator', async () => {
+    await addFiles([testFile('a.txt', '{"at":"2026-12-28 10:00:00","v":1}\n{"at":"2026-12-28 10:01:00","v":2}\n'), testFile('b.txt', '[{"at":"2026-12-28 10:02:00","v":3}]')]);
+    await waitForFiles();
+    expect(getImport().columns.map(({ name }) => name)).toEqual(['at', 'v']);
+    expect(getImport().files.map(({ rows, holdsJson }) => [rows, holdsJson])).toEqual([[2, true], [1, true]]);
+    expect(getImport().sample[1]).toEqual(['2026-12-28 10:01:00', '2']);
+    resetImport();
+    await addFiles([testFile('c.txt', 'at;v\n2026-12-28 10:00:00;1\n')]);
+    await waitForFiles();
+    expect(getImport().files[0].holdsJson).toBe(false);
+    expect(getImport().options.separator).toBe(';');
+    expect(getImport().columns.map(({ name }) => name)).toEqual(['at', 'v']);
+});

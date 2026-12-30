@@ -33,6 +33,8 @@ const ZSTD = /\.(zst|zstd)$/i;
 /** The name without what it is packed in: `motor.csv.gz` as `motor.csv`. */
 const plainName = (aName: string) => aName.replace(GZIP, '').replace(ZSTD, '');
 export const isJsonFile = (aName: string) => /\.(json|jsonl|ndjson)$/i.test(plainName(aName));
+/** Text of any kind: whether it is JSON is told by what it holds (readRows holdsJson). */
+export const isTxtFile = (aName: string) => /\.txt$/i.test(plainName(aName));
 export const isParquet = (aName: string) => /\.parquet$/i.test(aName);
 /** What can be read, wherever it is: a text may be packed, too. */
 const TEXT_FORMATS: Readonly<Record<string, string>> = { csv: 'CSV', tsv: 'TSV', txt: 'TXT', json: 'JSON', jsonl: 'JSON Lines', ndjson: 'JSON Lines' };

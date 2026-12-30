@@ -44,8 +44,8 @@ import {
     type TagNameMode,
 } from './newTable';
 import { createRecorder } from './loadRecord';
-import { detectOptions, InvalidUtf8Error, isSupportedSeparator, readRows, type Encoding, type ReadOptions, type ToldOptions } from './readRows';
-import { FileFormatError, isJsonFile, isParquet, isSameFile, isStageSource, stageSourceOf, type ImportSource, type StageSource } from './source';
+import { detectOptions, holdsJson, InvalidUtf8Error, isSupportedSeparator, readRows, type Encoding, type ReadOptions, type ToldOptions } from './readRows';
+import { FileFormatError, isJsonFile, isParquet, isSameFile, isStageSource, isTxtFile, stageSourceOf, type ImportSource, type StageSource } from './source';
 import { count, say, type Words } from './text';
 
 // One import at a time (#1610), kept outside the tab: it goes on while the tab is hidden or closed, and is there when
@@ -65,6 +65,8 @@ export interface ImportFile {
     fields?: readonly StageColumn[];
     /** Per-file auto-detected encoding when files in one batch use different definite encodings. */
     encoding?: Encoding;
+    /** A TXT that holds JSON, once it is told (readRows holdsJson). */
+    holdsJson?: boolean;
     /** When it is not the first: its first rows, and what its own columns hold. */
     sample?: readonly (readonly string[])[];
     described?: readonly SourceColumn[];
@@ -384,17 +386,18 @@ const pathOf = ({ database, user, name }: Pick<CatalogTable, 'database' | 'user'
 
 /** The file says itself what its columns are. */
 export const isTyped = ({ files }: Pick<ImportState, 'files'>) => !!files[0]?.fields;
-const isDelimited = ({ file }: ImportFile) => !isParquet(file.name) && !isJsonFile(file.name);
-const firstIsJson = () => !!sState.files[0] && isJsonFile(sState.files[0].file.name);
+export const isJson = ({ file, holdsJson: aHolds }: Pick<ImportFile, 'file' | 'holdsJson'>) => !!aHolds || isJsonFile(file.name);
+export const isDelimited = (aFile: ImportFile) => !isParquet(aFile.file.name) && !isJson(aFile);
+const firstIsJson = () => !!sState.files[0] && isJson(sState.files[0]);
 
 const columnsDiffer = (aFile: ImportFile, aFirst: ImportFile) =>
     isParquet(aFile.file.name) !== isParquet(aFirst.file.name) ||
     !aFile.columns.every((aName) => aFirst.columns.includes(aName)) ||
-    (!isJsonFile(aFile.file.name) && aFile.columns.length !== aFirst.columns.length);
+    (!isJson(aFile) && aFile.columns.length !== aFirst.columns.length);
 
-/** Effective reading options for a specific file, honoring per-file auto-detected encoding when active. */
-export const fileOptions = (aOptions: ImportOptions, aFile: Pick<ImportFile, 'encoding'>): ImportOptions =>
-    aFile.encoding ? { ...aOptions, encoding: aFile.encoding } : aOptions;
+/** Effective reading options for a specific file, honoring per-file auto-detected encoding when active, and what a TXT holds. */
+export const fileOptions = (aOptions: ImportOptions, { encoding, holdsJson: isJson }: Pick<ImportFile, 'encoding' | 'holdsJson'>): ImportOptions =>
+    encoding || isJson ? { ...aOptions, ...(encoding && { encoding }), ...(isJson && { isJson }) } : aOptions;
 
 /** Whether the separator that is picked leaves the lines whole, where the one told from the file cuts them. */
 export const isUnsplit = ({ files: [sFirst], options, detected }: ImportState) =>
@@ -692,6 +695,16 @@ const offerColumns = () => {
 /** Only the latest detection may finish. Keep each setting the user chose while reading. */
 const detectAndScan = async () => {
     const sSignal = sScans.next();
+    if (sState.files.some(({ file, holdsJson: aHolds }) => aHolds === undefined && isTxtFile(file.name))) {
+        const sTold = new Map<number, boolean>();
+        for (const { id, file, holdsJson: aHolds } of sState.files) {
+            if (aHolds !== undefined || !isTxtFile(file.name)) continue;
+            // the full scan says why it cannot be read
+            sTold.set(id, await holdsJson(file, sSignal).catch(() => false));
+            if (sSignal.aborted) return;
+        }
+        update({ files: sState.files.map((aFile) => (sTold.has(aFile.id) ? { ...aFile, holdsJson: sTold.get(aFile.id) } : aFile)) });
+    }
     const { files, options, picked } = sState;
     // The full scan reports unreadable files. Only delimited files have a preamble to skip.
     const detect = async (aFile: ImportFile) => {
@@ -1893,7 +1906,7 @@ const repeatChoices = async ({ database, user, table, files: sSpecFiles, spec }:
     const sErrorPolicy = spec.errorPolicy ?? 'skip';
     const sInitialColumns = sState.columns;
     const sSpecFlattened = !!spec.options?.flattenJson;
-    const sSpecIsJson = sSpecFiles.length ? isJsonFile(sSpecFiles[0]) : firstIsJson();
+    const sSpecIsJson = sSpecFiles.length && !isTxtFile(sSpecFiles[0]) ? isJsonFile(sSpecFiles[0]) : firstIsJson();
     const sMyRestoreTurn = ++sRestoreTurn;
     update({ step: 1, viewing: false, again: undefined, errorPolicy: sErrorPolicy });
     const sBatch = sState.batchId;

@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import { testFile } from './testFile';
-import { detectOptions, isSupportedSeparator, readRows, type ReadOptions } from './readRows';
+import { detectOptions, holdsJson, isSupportedSeparator, readRows, type ReadOptions } from './readRows';
 import { FileFormatError } from './source';
 
 const OPTIONS: ReadOptions = { separator: ',', header: true, encoding: 'utf-8' };
@@ -335,4 +335,21 @@ it('distinguishes ASCII-only files from definite non-ASCII UTF-8 files during de
         encoding: 'euc-kr',
         definiteEncoding: true,
     });
+});
+
+it.each([
+    ['{"a":1}\n{"a":2}\n', true],
+    ['\uFEFF\n [\n{"a":"}"},\n{"a":2}]', true],
+    ['{"a":1}', true],
+    [`{"a":"${'x'.repeat(70_000)}"}\n`, true],
+    ['a,b\n1,2\n', false],
+    ['{a},1\n{b},2\n', false],
+    ['{"a":1},2\n', false],
+    ['{"a":1\n', false],
+    ['[10:00] start, ok\n', false],
+    ['[1,2]\n[3,4]\n', false],
+    ['1\n2\n', false],
+    ['', false],
+])('tells whether a text file holds JSON: %#', async (aText, aHolds) => {
+    expect(await holdsJson(testFile('a.txt', aText))).toBe(aHolds);
 });

@@ -12191,9 +12191,6 @@
                 "label": "Stage files",
                 "error": "Could not list the files of {{stage}}."
             },
-            "stage-files-cut": {
-                "hint": "{{stage}} has more files than are listed here."
-            },
             "no-openable-files": {
                 "message": "No files that can be opened here"
             },
@@ -13764,9 +13761,6 @@
                     "message_one": "{{countText}} more. Search to find it.",
                     "message_other": "{{countText}} more. Search to find them."
                 },
-                "cut": {
-                    "message": "{{stages}} has more files than are listed here."
-                },
                 "unread": {
                     "error": "Could not list {{stage}}. {{reason}}"
                 },
@@ -14070,7 +14064,14 @@
         },
         "stages": {
             "search": {
-                "placeholder": "Search files"
+                "placeholder": "Search files",
+                "rest": {
+                    "message": "Searching the files that are not listed…",
+                    "error": "The files that are not listed could not be searched."
+                },
+                "more": {
+                    "message": "More files match. Type more to narrow them down."
+                }
             },
             "register": {
                 "label": "Register stage"
@@ -14087,7 +14088,7 @@
                     "message": "Loading the files…"
                 },
                 "more": {
-                    "message": "There are more files than are listed here."
+                    "message": "Only the first 500 files are listed. Search to find the others."
                 },
                 "count": {
                     "label_one": "{{countText}} file",
@@ -14199,7 +14200,7 @@
                     "title": "This format cannot be read"
                 },
                 "readable": {
-                    "hint": "CSV, TSV, JSON, JSON Lines and Parquet files can be read."
+                    "hint": "CSV, TSV, TXT, JSON, JSON Lines and Parquet files can be read."
                 },
                 "empty": {
                     "message": "This file has no rows."
@@ -14349,7 +14350,8 @@
                     "label_other": "{{count}} files"
                 },
                 "more": {
-                    "message": "There is more. Only the first 500 are listed."
+                    "label": "Show more",
+                    "error": "Could not list more."
                 },
                 "write-only": {
                     "title": "The files cannot be listed",
@@ -14374,7 +14376,10 @@
             },
             "gone": {
                 "title": "Stage not found",
-                "body": "There is no {{stage}} stage, or you have no permission to see it. Choose another in the list."
+                "body": "There is no {{stage}} stage, or you have no permission to see it. It may have been removed or renamed. Choose another in the list.",
+                "change": {
+                    "message": "The {{stage}} stage is no longer there. It was removed or renamed."
+                }
             },
             "grants": {
                 "account": {
@@ -14756,9 +14761,6 @@
                 "hint_one": "{{countText}} more files. Search to find them.",
                 "hint_other": "{{countText}} more files. Search to find them."
             },
-            "files-cut": {
-                "hint": "{{names}} has more files than are listed here."
-            },
             "stage-unread": {
                 "error": "Could not list {{name}}. {{reason}}"
             },
@@ -14887,6 +14889,12 @@
             },
             "diff-units-two": {
                 "hint": "The units are different, so no difference is shown."
+            },
+            "kept": {
+                "message": "The analysis is not saved, but it is kept until you log out.",
+                "open": {
+                    "label": "Open again"
+                }
             }
         }
     }

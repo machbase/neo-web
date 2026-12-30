@@ -42,7 +42,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
     const sFile = files.find(({ id }) => id === sFileId) ?? files[0];
     const { file, rows: sTotal } = sFile;
     const { timeFormat, timeZone, customTimePattern, nullValuesText } = options;
-    const { separator, header, encoding: sReadEncoding, skipRows, flattenJson } = fileOptions(options, sFile);
+    const { separator, header, encoding: sReadEncoding, skipRows, flattenJson, isJson } = fileOptions(options, sFile);
     const sIsTyped = isTyped(state);
     const sReadError = readingError(state);
     // nothing is read while an option is wrong: how this one is encoded may not be told yet
@@ -61,7 +61,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 let sMore = false;
                 for await (const { rows } of readRows(
                     file,
-                    { separator, header, encoding: aEncoding, skipRows, flattenJson, strictUtf8: aStrictUtf8 },
+                    { separator, header, encoding: aEncoding, skipRows, flattenJson, isJson, strictUtf8: aStrictUtf8 },
                     sNames,
                     sControl.signal,
                 )) {
@@ -80,7 +80,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 let sEffectiveEncoding = sReadEncoding;
                 let sStrictUtf8 = false;
                 if (sProbePausedEncoding) {
-                    const sDetected = await detectOptions(file, sControl.signal, isJsonFile(file.name) ? 0 : skipRows).catch(() => undefined);
+                    const sDetected = await detectOptions(file, sControl.signal, isJson || isJsonFile(file.name) ? 0 : skipRows).catch(() => undefined);
                     if (!sIsCurrent) return;
                     if (sDetected) sEffectiveEncoding = sDetected.encoding;
                     sStrictUtf8 = sEffectiveEncoding === 'utf-8';
@@ -101,7 +101,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
             sIsCurrent = false;
             sControl.abort();
         };
-    }, [file, sNames, separator, header, sReadEncoding, sProbePausedEncoding, skipRows, flattenJson]);
+    }, [file, sNames, separator, header, sReadEncoding, sProbePausedEncoding, skipRows, flattenJson, isJson]);
 
     const sTypes = useMemo(() => columns.map(({ type }, i) => (i === sTimeColumn ? 'DATETIME' : type)), [columns, sTimeColumn]);
     // a Unix time, or one stored in UTC, is the same moment everywhere: it is shown as this computer's clock had it

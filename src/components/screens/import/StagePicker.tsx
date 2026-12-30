@@ -11,6 +11,7 @@ import { formatSize } from '../history/historyModel';
 import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
 import { extensionOf, failureText, stageLabel } from '../stages/stageModel';
+import { searchNote, useStageSearch, withFound } from '../stages/useStageSearch';
 import { importFormatOf, stageSourceOf, type StageSource } from './source';
 import { count } from './text';
 import dialog from '../shared/Dialog.module.scss';
@@ -58,6 +59,9 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
         };
     }, []);
 
+    const { unread, cut } = sStages?.ok ? sStages.data : { unread: [], cut: [] };
+    const search = useStageSearch(cut, sQuery, sStages);
+
     if (sIsRegistering)
         return (
             <StageModal
@@ -69,7 +73,13 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
             />
         );
 
-    const sFiles = sStages?.ok ? sStages.data.files : [];
+    const sFiles = withFound(
+        sStages?.ok ? sStages.data.files : [],
+        search.found.flatMap((aFile) => {
+            const format = importFormatOf(aFile.path);
+            return format ? [{ ...aFile, format }] : [];
+        }),
+    );
     const sChosen = sFiles.filter((aFile) => sPicked.includes(keyOf(aFile)));
     const sFirst = sChosen[0];
     const sText = sQuery.trim().toLowerCase();
@@ -115,7 +125,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
             );
         return <p>{sText ? t('workspace.import.picker.no-match.message') : t('workspace.import.picker.empty.message')}</p>;
     };
-    const { unread, cut } = sStages?.ok ? sStages.data : { unread: [], cut: [] };
+    const sNote = searchNote(cut, sQuery, search, t);
 
     return (
         <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.ground}`} data-testid="import-stage-modal">
@@ -147,7 +157,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
                     data-testid="import-stage-list"
                 />
                 {sMore > 0 ? <p className={list.note}>{t('workspace.import.picker.more.message', { count: sMore, countText: count(sMore) })}</p> : null}
-                {cut.length ? <p className={list.note}>{t('workspace.import.picker.cut.message', { stages: cut.map(stageLabel).join(', ') })}</p> : null}
+                {sNote ? <p className={list.note}>{`${cut.map(stageLabel).join(', ')}: ${sNote}`}</p> : null}
                 {unread.map(({ stage, ...failure }) => (
                     <p key={stage} className={list.note} role="alert">
                         {t('workspace.import.picker.unread.error', { stage: stageLabel(stage), reason: failureText(failure, t) })}

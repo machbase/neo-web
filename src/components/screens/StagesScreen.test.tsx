@@ -20,13 +20,15 @@ jest.mock('./catalog/DataGrid', () => ({ DataGrid: ({ rows }: any) => <pre data-
 const mockIsAdmin = jest.fn(() => true);
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/importJobs', () => ({ ...jest.requireActual('@/api/repository/importJobs'), listImportJobs: jest.fn() }));
-jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn(), listStageLevel: jest.fn(), listStageGrants: jest.fn() }));
+jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn(), readStageEntry: jest.fn(), findStageEntries: jest.fn(), listStageLevel: jest.fn(), listStageGrants: jest.fn() }));
 jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), readFileHead: jest.fn() }));
 
 const mockStages = stages.listStages as jest.Mock;
 const mockEntries = stages.listStageEntries as jest.Mock;
 const mockRows = catalog.readFileHead as jest.Mock;
 const mockDrop = stages.dropStage as jest.Mock;
+const mockFind = stages.findStageEntries as jest.Mock;
+const mockEntry = stages.readStageEntry as jest.Mock;
 
 /** Takes the item of a stage's menu that removes it. */
 const askToDrop = (aStage: string) => {
@@ -36,7 +38,7 @@ const askToDrop = (aStage: string) => {
 const fold = (aStage: string) => fireEvent.click(screen.getByTestId(`stages-folder-${aStage}`).querySelector('[data-side-fold]')!);
 
 const entry = (path: string, stage = 'SYS.PLC') => ({ stage, path, size: 2048, modified: Date.UTC(2026, 11, 22), format: stages.formatOfFile(path) });
-const FILES = [entry('readme.txt'), entry('motor.csv'), entry('b/press.parquet')];
+const FILES = [entry('readme.log'), entry('motor.csv'), entry('b/press.parquet')];
 
 const pane = () => within(screen.getByTestId('screen-stages'));
 const Asked = () => <output>{JSON.stringify([useRecoilValue(gImportStageFiles), useRecoilValue(gStudioSources)])}</output>;
@@ -55,6 +57,7 @@ beforeEach(() => {
     mockIsAdmin.mockReturnValue(true);
     mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false, isWritable: false }] });
     mockEntries.mockResolvedValue({ ok: true, data: { files: FILES, isCut: false } });
+    mockEntry.mockImplementation(async (aStage: string, aPath: string) => ({ ok: true, data: entry(aPath, aStage) }));
     (listImportJobs as jest.Mock).mockResolvedValue({
         status: 'ok',
         jobs: [{ id: '1', status: 'completed', stage: 'SYS.PLC', table: 'VIB', files: [{ name: 'motor.csv', path: 'motor.csv' }], createdAt: Date.now(), updatedAt: Date.now() }],
@@ -95,7 +98,7 @@ it('does not read a file of another format, and says why one could not be read',
     show();
     await screen.findByTestId('grid');
     mockRows.mockClear();
-    fireEvent.click(screen.getByTestId('stages-file-SYS.PLC/readme.txt'));
+    fireEvent.click(screen.getByTestId('stages-file-SYS.PLC/readme.log'));
     expect(await screen.findByText('This format cannot be read')).toBeTruthy();
     expect(mockRows).not.toHaveBeenCalled();
 
@@ -208,7 +211,7 @@ it('folds a stage in what was found without folding it for good', async () => {
     expect(screen.getByTestId('stages-search')).toHaveValue('');
     expect(screen.getByTestId('stages-search')).toHaveFocus();
     expect(folder()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('stages-file-SYS.PLC/readme.txt')).toBeTruthy();
+    expect(screen.getByTestId('stages-file-SYS.PLC/readme.log')).toBeTruthy();
 });
 
 it('keeps a stage whose files are not all listed when none of them is like what is searched for', async () => {
@@ -219,13 +222,24 @@ it('keeps a stage whose files are not all listed when none of them is like what 
     mockEntries.mockImplementation((aStage: string) =>
         aStage === 'SYS.SLOW' ? new Promise(() => {}) : Promise.resolve({ ok: true, data: { files: [entry('motor.csv', aStage)], isCut: aStage === 'SYS.CUT' } }),
     );
+    mockFind.mockResolvedValue({ ok: true, data: { files: [entry('many/f_610.csv', 'SYS.CUT')], isCut: false } });
+    mockEntry.mockImplementation(async (aStage: string, aPath: string) => ({ ok: true, data: entry(aPath, aStage) }));
     show();
     await screen.findByTestId('stages-file-SYS.PLC/motor.csv');
     fireEvent.change(screen.getByTestId('stages-search'), { target: { value: 'f_610' } });
     expect(screen.queryByText('No matching files')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Files of SYS.CUT' })).toHaveTextContent('There are more files than are listed here.');
+    expect(screen.getByRole('group', { name: 'Files of SYS.CUT' })).toHaveTextContent('Searching the files that are not listed…');
     expect(screen.getByRole('group', { name: 'Files of SYS.SLOW' })).toHaveTextContent('Loading the files…');
     expect(screen.queryByTestId('stages-folder-SYS.PLC')).toBeNull();
+    // asked of the server: found past the end of the list
+    fireEvent.click(await screen.findByTestId('stages-file-SYS.CUT/many/f_610.csv'));
+    expect(mockFind).toHaveBeenCalledTimes(1);
+    expect(mockFind).toHaveBeenCalledWith('SYS.CUT', 'f_610');
+    expect(await pane().findByRole('heading', { name: 'many/f_610.csv' })).toBeTruthy();
+    expect((await screen.findByTitle(/Read as/)).textContent).toMatch(/2(\.0)? KB/);
+    mockFind.mockResolvedValue({ ok: true, data: { files: [], isCut: false } });
+    fireEvent.change(screen.getByTestId('stages-search'), { target: { value: 'nothing' } });
+    await waitFor(() => expect(screen.queryByTestId('stages-folder-SYS.CUT')).toBeNull());
 });
 
 it('names its buttons under the pointer too: in a narrow window they are icons alone', async () => {
@@ -505,4 +519,41 @@ it('does not keep the files of a stage that may be read no longer', async () => 
     fireEvent.click(screen.getByTestId('stages-refresh'));
     await waitFor(() => expect(screen.queryByTestId('grid')).toBeNull());
     expect(screen.queryByTestId('stage-file-import')).toBeNull();
+});
+
+describe('what another window did to a stage meanwhile', () => {
+    const refuse = () => mockRows.mockRejectedValue(new StatementError('IO_ERROR'));
+    const openPress = async () => {
+        show();
+        await screen.findByTestId('grid');
+        refuse();
+    };
+    const press = () => fireEvent.click(screen.getByTestId('stages-file-SYS.PLC/b/press.parquet'));
+
+    it('says that it is gone, not that the file is of another format', async () => {
+        await openPress();
+        mockStages.mockResolvedValue({ ok: true, data: [] });
+        press();
+        expect(await screen.findByText('Stage not found')).toBeTruthy();
+        expect(pane().queryByText(/IO_ERROR/)).toBeNull();
+        expect(screen.queryByTestId('stages-folder-SYS.PLC')).toBeNull();
+    });
+    it('says that it may not be read any more', async () => {
+        await openPress();
+        mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: false, canWrite: true, isWritable: true }] });
+        press();
+        expect(await screen.findByText('You do not have permission to read PLC')).toBeTruthy();
+    });
+    it('says that the file is gone, and takes it off the list', async () => {
+        await openPress();
+        mockEntry.mockResolvedValue({ ok: true, data: undefined });
+        press();
+        expect(await screen.findByText('This file is not here')).toBeTruthy();
+        expect(screen.queryByTestId('stages-file-SYS.PLC/b/press.parquet')).toBeNull();
+    });
+    it('keeps what the server said when the stage and the file are as they were', async () => {
+        await openPress();
+        press();
+        expect(await screen.findByText('IO_ERROR')).toBeTruthy();
+    });
 });

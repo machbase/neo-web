@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { LuCheck } from 'react-icons/lu';
 import { useRecoilState, useSetRecoilState } from 'recoil';
-import { listStageEntries } from '@/api/repository/stages';
+import { listStageEntries, readStageEntry } from '@/api/repository/stages';
 import { Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
@@ -80,6 +80,15 @@ const take = (aFiles: readonly File[]) => {
 const takeStage = async (aFiles: readonly StageFileRef[]) => {
     const { stage } = aFiles[0];
     const sListed = await listStageEntries(stage).catch(() => undefined);
+    // past the end of the list: each is asked for by its name
+    const sPast =
+        sListed?.ok && sListed.data.isCut
+            ? await Promise.all(
+                  aFiles
+                      .filter((aFile) => aFile.stage === stage && !sListed.data.files.some(({ path }) => path === aFile.path))
+                      .map((aFile) => readStageEntry(stage, aFile.path).catch(() => undefined)),
+              )
+            : [];
     if (!sListed || isBusy()) return;
     if (!sListed.ok) {
         showTranslatedToast(Toast.error, (t) => t('workspace.import.stage-read.error', { stage: stageLabel(stage), reason: failureText(sListed, t) }), {
@@ -87,7 +96,7 @@ const takeStage = async (aFiles: readonly StageFileRef[]) => {
         });
         return;
     }
-    const sFound = sListed.data.files.filter((aEntry) => aFiles.some((aFile) => aFile.stage === stage && aFile.path === aEntry.path));
+    const sFound = [...sListed.data.files, ...sPast.flatMap((aRead) => (aRead?.ok && aRead.data ? [aRead.data] : []))].filter((aEntry) => aFiles.some((aFile) => aFile.stage === stage && aFile.path === aEntry.path));
     const sUsed = sFound.filter(({ path }) => isReadableFile(path));
     const sLeft = aFiles.filter(({ path }) => !sUsed.some((aEntry) => aEntry.path === path));
     if (sLeft.length)

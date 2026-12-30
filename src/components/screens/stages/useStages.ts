@@ -1,10 +1,11 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { atom, useRecoilState, useSetRecoilState } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
-import { listStageEntries, listStages, type Stage, type StageEntry } from '@/api/repository/stages';
+import { listStageEntries, listStages, readStageEntry, type Stage, type StageEntry } from '@/api/repository/stages';
+import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
 import { registerTabSessionExit } from '@/features/tabs/runtime/sessionExit';
-import { gStageTarget, type StageFileRef } from '@/recoil/stages';
+import { gStageTarget, isStageFolder, type StageFileRef } from '@/recoil/stages';
 import { failureText } from './stageModel';
 
 export interface StageFolder extends Stage {
@@ -51,19 +52,59 @@ export const useStages = () => {
     const [sState, setState] = useRecoilState(gStages);
     const setTarget = useSetRecoilState(gStageTarget);
 
+    const sReload = useRef<() => Promise<void>>();
+    /**
+     * A read of a stage was refused, in words that do not say whether it was dropped, renamed or taken from this account
+     * meanwhile: the list of stages does, and the screens then tell it from the list. The same of a file that is gone.
+     */
+    const recheck = useCallback(
+        async ({ stage, path }: StageFileRef) => {
+            const sSession = getRequestSession();
+            const sList = await listStages().catch(() => undefined);
+            if (!sList?.ok) return;
+            const sNow = sList.data.find((aOne) => aOne.stage === stage);
+            const sEntry = sNow?.canRead && !isStageFolder({ path }) ? await readStageEntry(stage, path).catch(() => undefined) : undefined;
+            const sIsGone = !!sEntry?.ok && !sEntry.data;
+            if (sSession !== getRequestSession()) return;
+            setState((aState) => ({
+                ...aState,
+                folders: aState.folders.flatMap((aOne): StageFolder[] => {
+                    if (aOne.stage !== stage) return [aOne];
+                    if (!sNow) return [];
+                    // what an account may read no longer is not kept
+                    if (!sNow.canRead) return [sNow];
+                    return [{ ...aOne, ...sNow, ...(sIsGone ? { files: aOne.files?.filter((aFile) => aFile.path !== path) } : {}) }];
+                }),
+            }));
+            // it may be there by another name, which is not in the list yet
+            if (!sNow) void sReload.current?.();
+        },
+        [setState],
+    );
+    /** The read as it ends, once the list tells what became of its stage. */
+    const recheckOnRefusal = useCallback(
+        <T,>(aFile: StageFileRef, aRead: Promise<T>): Promise<T> =>
+            aRead.catch(async (aError) => {
+                if (aError instanceof StatementError && !(aError instanceof NoAnswerError)) await recheck(aFile);
+                throw aError;
+            }),
+        [recheck],
+    );
+
     const readFiles = useCallback(
         async (aStage: string, aRequest: number) => {
             const sSession = getRequestSession();
             const change = (aFolder: Partial<StageFolder>) => {
                 if (aRequest !== sLatest || sSession !== getRequestSession()) return;
-                setState((aState) => ({ ...aState, folders: aState.folders.map((aOne) => (aOne.stage === aStage ? { ...aOne, ...aFolder } : aOne)) }));
+                setState((aState) => ({ ...aState, folders: aState.folders.map((aOne) => (aOne.stage === aStage && aOne.canRead ? { ...aOne, ...aFolder } : aOne)) }));
             };
             change({ loading: true });
             // cancelled with its session: nothing to say
             const sResult = await listStageEntries(aStage).catch(() => undefined);
+            if (sResult && !sResult.ok && !sResult.unanswered) await recheck({ stage: aStage, path: '' });
             change({ loading: false, ...(sResult?.ok ? { ...sResult.data, reason: undefined } : { files: undefined, reason: sResult?.reason, unanswered: sResult?.unanswered }) });
         },
-        [setState],
+        [setState, recheck],
     );
 
     const reload = useCallback(async () => {
@@ -88,6 +129,7 @@ export const useStages = () => {
         }));
         for (const { stage, canRead } of sResult.data) if (canRead) void readFiles(stage, sRequest);
     }, [setState, readFiles]);
+    sReload.current = reload;
 
     /** A stage that has been dropped (api/repository/stages dropStage) goes from the list, and with it the file that was shown of it. */
     const forget = useCallback(
@@ -138,6 +180,8 @@ export const useStages = () => {
         entryOf: (aFile: StageFileRef) => folders.find(({ stage }) => stage === aFile.stage)?.files?.find(({ path }) => path === aFile.path),
         reload,
         reloadFolder,
+        recheck,
+        recheckOnRefusal,
         rename,
         regrant,
         forget,

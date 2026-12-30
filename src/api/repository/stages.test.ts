@@ -2,6 +2,7 @@ import {
     countStageRows,
     createStage,
     dropStage,
+    findStageEntries,
     formatOfFile,
     giveStage,
     hasStage,
@@ -19,7 +20,9 @@ import {
     setStageMode,
     stageFileQuery,
     stageSource,
+    withFormat,
 } from './stages';
+import { NoAnswerError } from './sysTable';
 
 const mockRequest = jest.fn();
 jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockRequest(aConfig) }));
@@ -39,7 +42,7 @@ beforeEach(() => mockRequest.mockReset());
 it('lists the files a query can read, of the stages this account reads', async () => {
     answers({
         [STAGES_SQL]: rows(stage('PLC'), stage('LOCKED', 0), stage('GONE')),
-        [entriesSql('SYS.PLC')]: rows(['sub/a.csv', 1892, 1_700_000_000_000_000_000], ['notes.txt', 5, 0], ['b.jsonl.gz', 9, 0]),
+        [entriesSql('SYS.PLC')]: rows(['sub/a.csv', 1892, 1_700_000_000_000_000_000], ['notes.log', 5, 0], ['b.jsonl.gz', 9, 0]),
         [entriesSql('SYS.GONE')]: refused('no such folder'),
     });
     const sResult = await listStageFiles();
@@ -65,7 +68,7 @@ it('says why a server has none to list', async () => {
 
 it('reads a file where it is, whatever its name', () => {
     expect(stageFileQuery({ stage: 'SYS.PLC', path: "sub/o'k 1.csv" })).toBe("SELECT *\nFROM READ('@SYS.PLC/sub/o''k 1.csv')\nLIMIT 200;\n");
-    expect(['a.CSV', 'a.parquet', 'a.json', 'a.txt', 'csv'].map(formatOfFile)).toEqual(['CSV', 'Parquet', 'JSON', undefined, undefined]);
+    expect(['a.CSV', 'a.parquet', 'a.json', 'a.txt', 'a.txt.gz', 'a.log', 'csv'].map(formatOfFile)).toEqual(['CSV', 'Parquet', 'JSON', 'TXT', 'TXT', undefined, undefined]);
 });
 
 it('registers a folder, and finds a name that is taken', async () => {
@@ -79,7 +82,7 @@ it('registers a folder, and finds a name that is taken', async () => {
 });
 
 it('lists the stages and files that cannot be read too, for the screen that shows them', async () => {
-    answers({ [STAGES_SQL]: rows(stage('PLC'), stage('LOCKED', 0)), [entriesSql('SYS.PLC')]: rows(['notes.txt', 5, 0]) });
+    answers({ [STAGES_SQL]: rows(stage('PLC'), stage('LOCKED', 0)), [entriesSql('SYS.PLC')]: rows(['notes.log', 5, 0]) });
     await expect(listStages()).resolves.toMatchObject({
         ok: true,
         data: [
@@ -89,7 +92,7 @@ it('lists the stages and files that cannot be read too, for the screen that show
     });
     await expect(listStageEntries('SYS.PLC')).resolves.toEqual({
         ok: true,
-        data: { files: [{ stage: 'SYS.PLC', path: 'notes.txt', size: 5, modified: 0, format: undefined }], isCut: false },
+        data: { files: [{ stage: 'SYS.PLC', path: 'notes.log', size: 5, modified: 0, format: undefined }], isCut: false },
     });
 });
 
@@ -240,4 +243,36 @@ it('lists who was given what', async () => {
     answers({ 'SELECT GRANTOR_NAME': rows(['SYS', 'BOB', 'READ', '1700000000000000000']) });
     await expect(listStageGrants('AMY.LINE')).resolves.toEqual({ ok: true, data: [{ grantor: 'SYS', grantee: 'BOB', permission: 'READ', at: 1_700_000_000_000 }] });
     expect(sqlOf(mockRequest.mock.lastCall![0])).toContain("WHERE OWNER_NAME = 'AMY' AND STAGE_NAME = 'LINE'");
+});
+
+it('goes on with a folder from what is listed already, and finds files past the end of a list', async () => {
+    mockRequest.mockResolvedValue(rows());
+    await listStageLevel('SYS.PLC', 'many/', 500);
+    expect(sqlOf(mockRequest.mock.lastCall![0])).toMatch(/ORDER BY ENTRY_TYPE, RELATIVE_PATH LIMIT 500, 501$/);
+    await findStageEntries('SYS.PLC', "O'K_100%");
+    expect(sqlOf(mockRequest.mock.lastCall![0])).toMatch(/WHERE ENTRY_TYPE = 'FILE' AND INSTR\(LOWER\(RELATIVE_PATH\), 'o''k_100%'\) > 0 ORDER BY RELATIVE_PATH LIMIT 501$/);
+});
+
+describe('what a TXT file holds', () => {
+    const FILE = { stage: 'SYS.PLC', path: 'a.txt' };
+    const head = (...columns: string[]) => ({ success: true, data: { columns, types: columns.map(() => 'string'), rows: [] } });
+    const reads = (aLines: unknown, aWhole: unknown) => answers({ "SELECT * FROM READ('@SYS.PLC/a.txt', 'format=jsonl')": aLines, "SELECT * FROM READ('@SYS.PLC/a.txt', 'format=json')": aWhole });
+    it.each([
+        ['records on lines', head('time', 'v'), refused('no'), 'jsonl'],
+        ['an array of records', refused('no'), head('time', 'v'), 'json'],
+        ['lines that are only numbers', head('VALUE'), refused('no'), 'csv'],
+        ['text', refused('no'), refused('no'), 'csv'],
+    ])('tells %s', async (_, aLines, aWhole, holds) => {
+        reads(aLines, aWhole);
+        await expect(withFormat(FILE)).resolves.toEqual({ ...FILE, holds });
+    });
+    it('goes into every query, and is not asked of another file', async () => {
+        expect(stageSource({ ...FILE, holds: 'jsonl' })).toBe("READ('@SYS.PLC/a.txt', 'format=jsonl')");
+        await expect(withFormat({ stage: 'SYS.PLC', path: 'a.csv' })).resolves.toEqual({ stage: 'SYS.PLC', path: 'a.csv' });
+        expect(mockRequest).not.toHaveBeenCalled();
+    });
+    it('is not told by no answer', async () => {
+        mockRequest.mockResolvedValue(undefined);
+        await expect(withFormat(FILE)).rejects.toBeInstanceOf(NoAnswerError);
+    });
 });

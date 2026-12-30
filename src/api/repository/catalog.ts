@@ -1,6 +1,6 @@
 import { getColumnIndexInfo, getTableInfo, getTableList } from './api';
 import { fetchQuery, fetchTqlWithoutConsole } from './database';
-import { clocksOf, isLocalTime, isTextFile, stageSource, type FileRef, type StageColumn } from './stages';
+import { clocksOf, isLocalTime, isTextFile, stageSource, withFormat, type FileRef, type StageColumn } from './stages';
 import { NoAnswerError, StatementError } from './sysTable';
 import {
     buildRetentionQuery,
@@ -507,10 +507,12 @@ const readPlainHead = async (aFile: FileRef, aLimit: number) => {
     const sColumns = sHead.columns.map((name, i) => ({ name, type: sHead.types[i] }));
     return { sHead, clocks: sText ? clocksOf(sColumns, sText.rows) : [] };
 };
-/** The file's first rows, its times as the file writes them; `clocks` goes with the file into every other query. */
-export const readFileHead = async (aFile: FileRef, aLimit: number): Promise<CatalogRows & Pick<FileRef, 'clocks'>> => {
-    const { sHead, clocks } = await readPlainHead(aFile, aLimit);
-    return clocks.length ? { ...(await readFileRows({ file: { ...aFile, clocks } }, aLimit)), clocks } : sHead;
+/** The file's first rows, its times as the file writes them; `clocks` and `holds` go with the file into every other query. */
+export const readFileHead = async (aFile: FileRef, aLimit: number): Promise<CatalogRows & Pick<FileRef, 'clocks' | 'holds'>> => {
+    const sFile = await withFormat(aFile);
+    const { holds } = sFile;
+    const { sHead, clocks } = await readPlainHead(sFile, aLimit);
+    return clocks.length ? { ...(await readFileRows({ file: { ...sFile, clocks } }, aLimit)), clocks, holds } : { ...sHead, holds };
 };
 
 export interface FileExtent extends CatalogExtent {

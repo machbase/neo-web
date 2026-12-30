@@ -1,6 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { StageResult } from '@/api/repository/stages';
 import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
+
+/** What a stage's read (api/repository/stages) answered, or its failure thrown as useRead takes it. */
+export const answered = async <T,>(aAsked: Promise<StageResult<T>>): Promise<T> => {
+    const sResult = await aAsked;
+    if (sResult.ok) return sResult.data;
+    throw new (sResult.unanswered ? NoAnswerError : StatementError)(sResult.reason);
+};
 
 export interface Read<T> {
     /** The last answer: it stays while the next one is read. */

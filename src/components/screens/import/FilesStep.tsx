@@ -12,6 +12,8 @@ import { normalizeTimeZone, timeFormats, validateTimePattern, type TimeFormat } 
 import {
     goToStep,
     hasClockTimes,
+    isDelimited,
+    isJson,
     isTyped,
     isUnsplit,
     readingError,
@@ -30,7 +32,7 @@ import { readTime } from './convert';
 import { isSupportedSeparator, PRESET_SEPARATORS, type Encoding, type PresetSeparator } from './readRows';
 import { RowsGrid } from './RowsGrid';
 import { SearchPick } from './SearchPick';
-import { isJsonFile, isParquet, isStageSource } from './source';
+import { isParquet, isStageSource } from './source';
 import styles from './Import.module.scss';
 
 const CUSTOM_SEPARATOR = '__custom__';
@@ -173,8 +175,8 @@ const SPLIT_BY: Record<PresetSeparator, (t: TFunction) => string> = {
 const Reading = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
     const { files, options, detected, skipRowsDraft } = state;
-    const sHasText = files.some(({ file }) => !isParquet(file.name) && !isJsonFile(file.name));
-    const sHasJson = files.some(({ file }) => isJsonFile(file.name));
+    const sHasText = files.some(isDelimited);
+    const sHasJson = files.some(isJson);
     const sHasAdvanced = options.skipRows !== 0 || options.nullValuesText.trim() !== '' || options.flattenJson;
     const [sExpanded, setExpanded] = useState(sHasAdvanced);
     const [sSkipInput, setSkipInput] = useState(() => skipRowsDraft ?? (options.skipRows >= 0 ? String(options.skipRows) : ''));

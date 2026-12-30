@@ -233,7 +233,7 @@ it('says under a stage why its files are not all there', async () => {
     );
     await show();
     expect(count('stage-SYS.PLC')).toMatch(/^1\+ file/);
-    expect(row('file-SYS.PLC/a.csv').nextElementSibling).toHaveTextContent('PLC');
+    expect(row('file-SYS.PLC/a.csv').nextElementSibling).toHaveTextContent('Only the first 500 files are listed.');
     expect(row('stage-SYS.GONE').nextElementSibling).toHaveTextContent('Could not list the files of GONE.');
     expect(row('stage-SYS.GONE').nextElementSibling).toHaveAttribute('title', expect.stringContaining('no such folder'));
     expect(row('stage-SYS.NONE').nextElementSibling).toHaveTextContent(/No files/i);

@@ -2,6 +2,7 @@ import { readFileHead, readFileRows, type FileQuery } from '@/api/repository/cat
 import { useRead } from '../catalog/useRead';
 import type { KnownFile } from './FileGate';
 import { shownRows } from './stageModel';
+import { useStages } from './useStages';
 
 /** Changes when the file itself does. */
 export const versionOf = ({ stage, path, size, modified }: KnownFile) => JSON.stringify([stage, path, size, modified]);
@@ -15,10 +16,12 @@ export const useFileRows = (aKey: string | null, aQuery: FileQuery, aLimit: numb
         const sAnswer = await readFileRows(aQuery, aLimit);
         return { ...shownRows(sAnswer), ms: sAnswer.ms };
     });
-/** The first rows of the whole file, which tell its columns and how its times are written (`clocks`). */
-export const useFileHead = (aKey: string | null, aFile: KnownFile, aLimit: number) =>
-    useRead(isZeroFile(aFile) ? null : aKey, async () => {
-        const sAnswer = await readFileHead(aFile, aLimit);
-        return { ...shownRows(sAnswer), ms: sAnswer.ms, clocks: sAnswer.clocks };
+/** The first rows of the whole file, which tell its columns and how its times are written (`clocks`), and what a TXT holds (`holds`). */
+export const useFileHead = (aKey: string | null, aFile: KnownFile, aLimit: number) => {
+    const { recheckOnRefusal } = useStages();
+    return useRead(isZeroFile(aFile) ? null : aKey, async () => {
+        const sAnswer = await recheckOnRefusal(aFile, readFileHead(aFile, aLimit));
+        return { ...shownRows(sAnswer), ms: sAnswer.ms, clocks: sAnswer.clocks, holds: sAnswer.holds };
     });
+};
 export type FileRows = ReturnType<typeof useFileRows>;

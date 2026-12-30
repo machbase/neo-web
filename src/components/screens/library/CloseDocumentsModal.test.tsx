@@ -3,6 +3,7 @@ import { listWorkspaceDocs, saveWorkspaceDoc } from '@/api/repository/workspaceD
 import { Toast } from '@/design-system/components';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { isCurUserEqualAdmin } from '@/utils';
+import { addSources, getStudio, newStudio } from '../studio/studioStore';
 import { DocumentTabDialogs } from './DocumentTabDialogs';
 import { useCloseTabs } from './useCloseTabs';
 
@@ -62,6 +63,29 @@ it('closes at once what holds no document, or one that is saved', async () => {
     for (const id of ['new', 'file', 'd1']) await close(id);
     expect(modal()).toBeNull();
     expect(sTabs).toEqual(['home']);
+});
+
+it('says that an analysis is kept when its tab is closed, and opens it again', async () => {
+    const sTell = jest.spyOn(Toast, 'info').mockReturnValue(undefined);
+    newStudio();
+    const studio = tab('st', { type: 'studio', name: 'Analysis studio' });
+    const { unmount } = open(studio);
+    await close('st');
+    expect(sTell).not.toHaveBeenCalled();
+    unmount();
+
+    addSources([{ stage: 'SYS.PLC', path: 'motor.csv' }]);
+    open(studio, tab('new'));
+    await close('new');
+    expect(sTell).not.toHaveBeenCalled();
+    await close('home', true);
+    expect(modal()).toBeNull();
+    expect(sTabs).toEqual(['home']);
+    expect(sTell).toHaveBeenCalledWith('The analysis is not saved, but it is kept until you log out.', expect.anything());
+    expect(getStudio().setup.sources).toHaveLength(1);
+    await act(async () => sTell.mock.calls[0][1]!.action!.onClick());
+    expect(sTabs).toHaveLength(2);
+    newStudio();
 });
 
 it('asks about an edited document, and does as it is told', async () => {

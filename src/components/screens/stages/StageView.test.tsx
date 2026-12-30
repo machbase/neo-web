@@ -88,7 +88,15 @@ it('says that a folder is gone, that there is more than is listed, and why a fol
     expect(await screen.findByText('Folder not found')).toBeTruthy();
     mocked.listStageLevel.mockResolvedValue(ok({ ...LEVELS[''], isCut: true }));
     await act(async () => void fireEvent.click(pane().getByRole('button', { name: 'Back to the stage' })));
-    expect(await screen.findByText(/Only the first 500 are listed/)).toBeTruthy();
+    // the next part goes after what is there; one that could not be read leaves it as it is
+    mocked.listStageLevel.mockResolvedValueOnce({ ok: false, reason: 'IO_ERROR' });
+    fireEvent.click(await screen.findByTestId('stage-level-more'));
+    expect(await screen.findByText('Could not list more. IO_ERROR')).toBeTruthy();
+    mocked.listStageLevel.mockResolvedValueOnce(ok({ folders: [], files: [entry('notes.log'), entry('z.csv')], isCut: false }));
+    await press('stage-level-more');
+    expect(mocked.listStageLevel).toHaveBeenLastCalledWith('SYS.PLC', '', 3);
+    expect(await pane().findByText('1 folder, 3 files')).toBeTruthy();
+    expect(screen.queryByTestId('stage-level-more')).toBeNull();
     unmount();
     mocked.listStageLevel.mockResolvedValue({ ok: false, reason: 'IO_ERROR' });
     show();
@@ -182,4 +190,22 @@ it('changes the mode from the menu, and says what becomes of the permissions giv
     await press('stage-mode-modal-confirm');
     expect(mocked.setStageMode).toHaveBeenCalledWith('SYS.PLC', false);
     await waitFor(() => expect(screen.getByTestId('stage-info')).toHaveTextContent('Read only'));
+});
+
+it('says that the stage was dropped or renamed elsewhere, and shows so once the dialog is closed', async () => {
+    show();
+    await screen.findByTestId('stage-rename');
+    await press('stage-rename');
+    fireEvent.change(screen.getByTestId('stage-rename-name'), { target: { value: 'line' } });
+    mocked.renameStage.mockResolvedValue({ ok: false, cause: 'refused', reason: 'ERR-1' });
+    await press('stage-rename-modal-confirm');
+    expect(await screen.findByText('ERR-1')).toBeTruthy();
+    mocked.listStages.mockResolvedValue(ok([stageOf('SYS.LAB')]));
+    await press('stage-rename-modal-confirm');
+    expect(await screen.findByText('The PLC stage is no longer there. It was removed or renamed.')).toBeTruthy();
+    expect(screen.getByTestId('stage-rename-modal-confirm')).toBeDisabled();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+    expect(await screen.findByText('Stage not found')).toBeTruthy();
+    // and the name it goes by now is in the list
+    expect(await screen.findByTestId('stages-folder-SYS.LAB')).toBeTruthy();
 });

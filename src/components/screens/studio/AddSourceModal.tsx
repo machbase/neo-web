@@ -16,6 +16,7 @@ import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
 import { extensionOf, failureText, stageLabel } from '../stages/stageModel';
 import { MAX_SOURCES, sharedPeriod, type Missing } from './studioModel';
+import { searchNote, useStageSearch, withFound } from '../stages/useStageSearch';
 import { unusedValues, useTableRows } from './useTableRows';
 import { useTagRows } from './useTagRows';
 import dialog from '../shared/Dialog.module.scss';
@@ -74,6 +75,8 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
         return sResult.data;
     });
 
+    const { unread = [], cut = [] } = files.data ?? {};
+    const search = useStageSearch(cut, sKind === 'files' ? sTexts.files : '', files.data);
     const sIn = new Set(sources.map(baseSourceKey));
     const sCount = sources.length + sPicked.length;
     const sNow = Date.now();
@@ -144,7 +147,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
         return withState({ ...sRow, detail }, sPeriod.range);
     };
 
-    const sFiles = sKind === 'files' ? (files.data?.files ?? []).filter(({ stage, path }) => !sText || `${stage}/${path}`.toLowerCase().includes(sText)) : [];
+    const sFiles = sKind === 'files' ? withFound(files.data?.files ?? [], search.found.filter((aFile): aFile is StageFile => !!aFile.format)).filter(({ stage, path }) => !sText || `${stage}/${path}`.toLowerCase().includes(sText)) : [];
     const groups = (): { title: string; items: Picked[] }[] => {
         if (sKind === 'tags')
             return tags.groups.map(({ table, tags: aTags }) => ({ title: t('workspace.studio.place-table.label', { name: table.name }), items: aTags.map((aTag) => tagOf(table, aTag)) }));
@@ -229,7 +232,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
                 }}
             />
         );
-    const { unread = [], cut = [] } = files.data ?? {};
+    const sCutNote = searchNote(cut, sTexts.files, search, t);
     const sNotes = [t('workspace.studio.source-count.message', { most: MAX_SOURCES, now: sCount })];
     if (sKind === 'tags') {
         if (tags.groups.length && tags.error) sNotes.push(t('workspace.studio.tables-unread.error', { reason: tags.error }));
@@ -238,7 +241,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
     } else if (sKind === 'files') {
         const count = sFiles.length - LISTED_FILES;
         if (count > 0) sNotes.push(t('workspace.studio.more-files.hint', { count, countText: formatCount(count) }));
-        if (cut.length) sNotes.push(t('workspace.studio.files-cut.hint', { names: cut.join(', ') }));
+        if (sCutNote) sNotes.push(`${cut.map(stageLabel).join(', ')}: ${sCutNote}`);
         for (const { stage, ...failure } of unread) sNotes.push(t('workspace.studio.stage-unread.error', { name: stage, reason: failureText(failure, t) }));
     }
     const sTabs = {

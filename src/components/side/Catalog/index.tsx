@@ -18,6 +18,7 @@ import { useRead } from '@/components/screens/catalog/useRead';
 import { formatSize } from '@/components/screens/history/historyModel';
 import { extensionOf, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
 import { useStages, type StageFolder } from '@/components/screens/stages/useStages';
+import { searchNote, useStageSearch, withFound } from '@/components/screens/stages/useStageSearch';
 import { HighlightedName } from '@/components/side/DBExplorer/HighlightedName';
 import { TableTypeFilterMenu } from '@/components/side/DBExplorer/TableTypeFilterMenu';
 import { TableTypeIcon } from '@/components/side/DBExplorer/TableTypeIcon';
@@ -61,7 +62,7 @@ export const CatalogSide = () => {
     const { t } = useTranslation();
     const { tables, loading, loadedAt, error, target, current, file, pick, pickFile, reload } = useCatalogTables();
     // a server without stages, or one that could not list them, only has no group of them here: Stages says why
-    const { folders, reading, reload: reloadStages } = useStages();
+    const { folders, reading, loadedAt: stagesLoadedAt, reload: reloadStages } = useStages();
     const { open } = useManagementTabs();
     const sIsScreenOpen = useActiveTabKind() === 'catalog';
     const [sQuery, setQuery] = useState('');
@@ -93,11 +94,19 @@ export const CatalogSide = () => {
     }
     for (const aTable of sFound) sDatabases.get(aTable.database)!.get(aTable.user)!.push(aTable);
     const sKinds = [...new Set(tables.map(({ kind }) => kind))].sort(byType);
+    const search = useStageSearch(folders.filter(({ isCut }) => isCut).map(({ stage }) => stage), sLower, stagesLoadedAt);
     const sFolders = folders
         .filter(({ canRead }) => canRead)
         .map((folder) => {
-            const all = (folder.files ?? []).filter(({ format }) => format);
-            return { folder, all, files: all.filter(({ path, format }) => isLike(path, stageLabel(folder.stage), format ?? '')) };
+            const { stage, files: sRead = [], isCut } = folder;
+            const all = sRead.filter(({ format }) => format);
+            const sSearched = sText && isCut ? withFound(all, search.found.filter((aFile) => aFile.stage === stage && aFile.format)) : all;
+            return {
+                folder,
+                all,
+                files: sSearched.filter(({ path, format }) => isLike(path, stageLabel(stage), format ?? '')),
+                note: isCut ? searchNote([stage], sText, search, t) : undefined,
+            };
         });
     const sAllFiles = sFolders.flatMap(({ all }) => all);
     const sFiles = sHidden.has(FILES) ? [] : sFolders.flatMap(({ files }) => files);
@@ -105,8 +114,8 @@ export const CatalogSide = () => {
     const sShownFolders = sHidden.has(FILES)
         ? []
         : sFolders.filter(
-              ({ folder, all, files }) =>
-                  files.length || folder.reason || folder.isCut || (folder.loading && !folder.files) || (!sText && !all.length),
+              ({ folder, all, files, note }) =>
+                  files.length || folder.reason || note || (folder.loading && !folder.files) || (!sText && !all.length),
           );
     const sPlaceholder = sAllFiles.length ? t('workspace.catalog.list-search-files.placeholder') : t('workspace.catalog.list-search.placeholder');
 
@@ -260,7 +269,7 @@ export const CatalogSide = () => {
                         ) : null}
                         {sShownFolders.length ? (
                             <Section name={t('workspace.nav.stages.label')} {...foldProps(STAGES)} data-testid="catalog-stage-files">
-                                {sShownFolders.map(({ folder, all, files }) => {
+                                {sShownFolders.map(({ folder, all, files, note }) => {
                                     const { stage, isCut } = folder;
                                     const sFold = foldProps(stageFold(stage));
                                     const sTotal = `${all.length}${isCut ? '+' : ''}`;
@@ -282,6 +291,7 @@ export const CatalogSide = () => {
                                             {sFold.isOpen ? (
                                                 <StageFiles
                                                     folder={folder}
+                                                    note={note}
                                                     hasFiles={all.length > 0}
                                                     files={files}
                                                     query={sLower}
@@ -341,6 +351,8 @@ const Branch = ({ icon, name, count, depth, isOpen, onToggle, 'data-testid': tes
 
 interface StageFilesProps {
     folder: StageFolder;
+    /** What to know of its files that are not listed. */
+    note?: string;
     /** It has files that can be opened here, found or not. */
     hasFiles: boolean;
     files: readonly StageEntry[];
@@ -350,7 +362,7 @@ interface StageFilesProps {
 }
 
 /** What is under a stage: its files, and what to know when they are not all there. */
-const StageFiles = ({ folder: { stage, files: aRead, reason, isCut, loading }, hasFiles, files, query, isActive, onPick }: StageFilesProps) => {
+const StageFiles = ({ folder: { stage, files: aRead, reason, loading }, note, hasFiles, files, query, isActive, onPick }: StageFilesProps) => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
     const sNote = reason
@@ -381,7 +393,7 @@ const StageFiles = ({ folder: { stage, files: aRead, reason, isCut, loading }, h
                     </Side.ItemContent>
                 </Side.Item>
             ))}
-            {isCut ? <p className={`${styles.note} ${styles.inside}`}>{t('workspace.catalog.stage-files-cut.hint', { stage: stageLabel(stage) })}</p> : null}
+            {note ? <p className={`${styles.note} ${styles.inside}`}>{note}</p> : null}
         </>
     );
 };

@@ -24,6 +24,8 @@ export interface ReadOptions {
     skipRows?: number;
     /** Expand nested JSON objects into columns, leaving arrays in a single cell. */
     flattenJson?: boolean;
+    /** The file holds JSON, whatever its name says (holdsJson). */
+    isJson?: boolean;
     /** Fail on bytes that are not UTF-8: a file may begin in English for longer than what its encoding is told by. */
     strictUtf8?: boolean;
 }
@@ -379,7 +381,7 @@ export async function* readRows(
     aPiece = PIECE,
 ): AsyncGenerator<DataBatch> {
     if (isParquet(aFile.name)) return yield* isStageSource(aFile) ? readTyped(aFile, aColumns, aSignal) : readTypedHere(aFile, aColumns, aSignal);
-    if (isJsonFile(aFile.name)) {
+    if (aOptions.isJson || isJsonFile(aFile.name)) {
         let columns = aColumns ?? [];
         for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions, aPiece, aSignal)) {
             const sRecords = texts.map((aText, i) => jsonCells(aText, lines[i], aOptions.flattenJson));
@@ -410,6 +412,39 @@ export async function* readRows(
         };
     }
 }
+
+/** Where the first JSON object of the text ends, or -1. */
+const objectEnd = (aText: string, aFrom: number) => {
+    let sDepth = 0;
+    let sQuoted = false;
+    for (let i = aFrom; i < aText.length; i++) {
+        const c = aText[i];
+        if (sQuoted) {
+            if (c === '\\') i++;
+            else if (c === '"') sQuoted = false;
+        } else if (c === '"') sQuoted = true;
+        else if (c === '{') sDepth++;
+        else if (c === '}' && !--sDepth) return i + 1;
+    }
+    return -1;
+};
+const JSON_SAMPLE = 1 << 16;
+/** Whether a text file holds JSON records, an array of them or one after another: told from the first one, and what comes after it. */
+export const holdsJson = async (aFile: ImportSource, aSignal?: AbortSignal): Promise<boolean> => {
+    const sBytes = await readHead(aFile, JSON_SAMPLE, aSignal);
+    const sText = new TextDecoder(bomOf(sBytes) ?? encodingOf(sBytes)).decode(sBytes, { stream: true });
+    const [sHead] = /^\s*(?:\[\s*)?/.exec(sText)!;
+    if (sText[sHead.length] !== '{') return false;
+    const sEnd = objectEnd(sText, sHead.length);
+    // longer than what was read
+    if (sEnd < 0) return sBytes.length >= JSON_SAMPLE && /^\{\s*"/.test(sText.slice(sHead.length));
+    try {
+        JSON.parse(sText.slice(sHead.length, sEnd));
+    } catch {
+        return false;
+    }
+    return /^\s*(?:$|\{|,\s*(?:$|\{)|\])/.test(sText.slice(sEnd));
+};
 
 /** How a file is written, told from its first bytes. */
 export interface ToldOptions {

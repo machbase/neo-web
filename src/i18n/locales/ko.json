@@ -12131,9 +12131,6 @@
                 "label": "스테이지 파일",
                 "error": "{{stage}} 스테이지의 파일 목록을 불러오지 못했습니다."
             },
-            "stage-files-cut": {
-                "hint": "{{stage}} 스테이지에는 여기에 나온 것보다 파일이 더 있습니다."
-            },
             "no-openable-files": {
                 "message": "열 수 있는 파일이 없습니다"
             },
@@ -13686,9 +13683,6 @@
                 "more": {
                     "message_other": "{{countText}}개가 더 있습니다. 검색해서 찾으세요."
                 },
-                "cut": {
-                    "message": "목록에 다 표시하지 못한 파일이 더 있습니다: {{stages}}"
-                },
                 "unread": {
                     "error": "{{stage}} 스테이지의 파일 목록을 불러오지 못했습니다. {{reason}}"
                 },
@@ -13987,7 +13981,14 @@
         },
         "stages": {
             "search": {
-                "placeholder": "파일 검색"
+                "placeholder": "파일 검색",
+                "rest": {
+                    "message": "목록에 없는 파일에서 찾는 중…",
+                    "error": "목록에 없는 파일은 검색하지 못했습니다."
+                },
+                "more": {
+                    "message": "맞는 파일이 더 있습니다. 검색어를 더 입력하세요."
+                }
             },
             "register": {
                 "label": "스테이지 등록"
@@ -14004,7 +14005,7 @@
                     "message": "파일을 불러오는 중…"
                 },
                 "more": {
-                    "message": "목록에 다 표시하지 못한 파일이 더 있습니다."
+                    "message": "처음 500개만 보입니다. 나머지는 검색하면 나옵니다."
                 },
                 "count": {
                     "label_other": "{{countText}}개"
@@ -14115,7 +14116,7 @@
                     "title": "이 형식은 읽을 수 없습니다"
                 },
                 "readable": {
-                    "hint": "읽을 수 있는 형식은 CSV, TSV, JSON, JSON Lines, Parquet입니다."
+                    "hint": "읽을 수 있는 형식은 CSV, TSV, TXT, JSON, JSON Lines, Parquet입니다."
                 },
                 "empty": {
                     "message": "이 파일에는 행이 없습니다."
@@ -14262,7 +14263,8 @@
                     "label_other": "파일 {{count}}개"
                 },
                 "more": {
-                    "message": "더 있습니다. 처음 500개만 보입니다."
+                    "label": "더 보기",
+                    "error": "더 불러오지 못했습니다."
                 },
                 "write-only": {
                     "title": "파일 목록을 볼 수 없습니다",
@@ -14287,7 +14289,10 @@
             },
             "gone": {
                 "title": "스테이지를 찾을 수 없습니다",
-                "body": "{{stage}} 스테이지가 없거나 볼 권한이 없습니다. 옆 목록에서 다른 스테이지를 고르세요."
+                "body": "{{stage}} 스테이지가 없거나 볼 권한이 없습니다. 제거되었거나 이름이 바뀌었을 수 있습니다. 옆 목록에서 다른 스테이지를 고르세요.",
+                "change": {
+                    "message": "{{stage}} 스테이지가 이제 없습니다. 제거되었거나 이름이 바뀌었습니다."
+                }
             },
             "grants": {
                 "account": {
@@ -14659,9 +14664,6 @@
             "more-files": {
                 "hint_other": "파일이 {{countText}}개 더 있습니다. 검색해서 찾으세요."
             },
-            "files-cut": {
-                "hint": "{{names}} 스테이지에는 여기에 표시된 것보다 파일이 더 많습니다."
-            },
             "stage-unread": {
                 "error": "{{name}} 파일 목록을 읽지 못했습니다. {{reason}}"
             },
@@ -14790,6 +14792,12 @@
             },
             "diff-units-two": {
                 "hint": "단위가 달라 차이를 계산하지 않습니다."
+            },
+            "kept": {
+                "message": "저장하지 않은 분석은 로그아웃할 때까지 남아 있습니다.",
+                "open": {
+                    "label": "다시 열기"
+                }
             }
         }
     }

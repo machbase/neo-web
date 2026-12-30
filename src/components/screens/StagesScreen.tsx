@@ -265,7 +265,7 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
                     }
                     wraps
                     actions={
-                        <FileButtons file={file} disabled={!rows.data || !!rows.error} sql={stageFileQuery({ ...file, clocks: rows.data?.clocks })} isMain />
+                        <FileButtons file={file} disabled={!rows.data || !!rows.error} sql={stageFileQuery({ ...file, clocks: rows.data?.clocks, holds: rows.data?.holds })} isMain />
                     }
                 />
                 {format ? (

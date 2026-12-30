@@ -23,7 +23,7 @@ export const useFileData = (aFile: KnownFile, aIsDrawn: boolean) => {
 
     // the first rows tell the columns: everything else stands on them
     const head = useFileHead(sVersion, aFile, LIMITS[0]);
-    const file = { ...aFile, clocks: head.data?.clocks };
+    const file = { ...aFile, clocks: head.data?.clocks, holds: head.data?.holds };
     const columns = head.data?.columns ?? [];
     const times = timeColumns(columns);
     const time = times.find(({ name }) => name === sTime) ?? times[0];

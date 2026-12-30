@@ -12138,9 +12138,6 @@
                 "label": "暂存区文件",
                 "error": "无法列出 {{stage}} 的文件。"
             },
-            "stage-files-cut": {
-                "hint": "{{stage}} 中还有未在此列出的文件。"
-            },
             "no-openable-files": {
                 "message": "没有可打开的文件"
             },
@@ -13693,9 +13690,6 @@
                 "more": {
                     "message_other": "还有 {{countText}} 个。请搜索查找。"
                 },
-                "cut": {
-                    "message": "{{stages}} 中还有未在此列出的文件。"
-                },
                 "unread": {
                     "error": "无法列出 {{stage}}。{{reason}}"
                 },
@@ -13994,7 +13988,14 @@
         },
         "stages": {
             "search": {
-                "placeholder": "搜索文件"
+                "placeholder": "搜索文件",
+                "rest": {
+                    "message": "正在搜索未列出的文件…",
+                    "error": "无法搜索未列出的文件。"
+                },
+                "more": {
+                    "message": "还有更多匹配的文件。请输入更多字符。"
+                }
             },
             "register": {
                 "label": "注册暂存区"
@@ -14011,7 +14012,7 @@
                     "message": "正在加载文件…"
                 },
                 "more": {
-                    "message": "还有未在此列出的文件。"
+                    "message": "仅显示前 500 个文件。其余文件可通过搜索查找。"
                 },
                 "count": {
                     "label_other": "{{countText}} 个文件"
@@ -14122,7 +14123,7 @@
                     "title": "无法读取此格式"
                 },
                 "readable": {
-                    "hint": "可以读取 CSV、TSV、JSON、JSON Lines 和 Parquet 文件。"
+                    "hint": "可以读取 CSV、TSV、TXT、JSON、JSON Lines 和 Parquet 文件。"
                 },
                 "empty": {
                     "message": "此文件没有任何行。"
@@ -14269,7 +14270,8 @@
                     "label_other": "{{count}} 个文件"
                 },
                 "more": {
-                    "message": "还有更多，仅显示前 500 个。"
+                    "label": "显示更多",
+                    "error": "无法加载更多。"
                 },
                 "write-only": {
                     "title": "无法查看文件列表",
@@ -14294,7 +14296,10 @@
             },
             "gone": {
                 "title": "找不到暂存区",
-                "body": "{{stage}} 暂存区不存在，或您无权查看。请在列表中选择其他暂存区。"
+                "body": "{{stage}} 暂存区不存在，或您无权查看。它可能已被移除或重命名。请在列表中选择其他暂存区。",
+                "change": {
+                    "message": "{{stage}} 暂存区已不存在。它已被移除或重命名。"
+                }
             },
             "grants": {
                 "account": {
@@ -14666,9 +14671,6 @@
             "more-files": {
                 "hint_other": "还有 {{countText}} 个文件。请通过搜索查找。"
             },
-            "files-cut": {
-                "hint": "{{names}} 中的文件多于此处列出的文件。"
-            },
             "stage-unread": {
                 "error": "无法列出 {{name}} 的文件。{{reason}}"
             },
@@ -14797,6 +14799,12 @@
             },
             "diff-units-two": {
                 "hint": "单位不同，因此无法显示差值。"
+            },
+            "kept": {
+                "message": "未保存的分析会保留到您退出登录。",
+                "open": {
+                    "label": "重新打开"
+                }
             }
         }
     }

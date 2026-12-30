@@ -5,6 +5,7 @@ import {
     hasStage,
     listAccounts,
     listStageGrants,
+    listStages,
     renameStage,
     revokeStage,
     setStageMode,
@@ -38,10 +39,12 @@ const PERMISSIONS = {
 export const permissionKey = (aPermission: StagePermission) => PERMISSIONS[aPermission].label;
 export const modeKey = (aIsWritable: boolean) => (aIsWritable ? 'workspace.shared.stage.write.label' : 'workspace.shared.stage.read.label');
 
-type Failure = Extract<StageChange, { ok: false }>;
+/** `isGone`: the list of stages has it no longer, by this name. */
+type Failure = Extract<StageChange, { ok: false }> & { isGone?: boolean };
 
 /** Carries a change out once at a time, and keeps why it was refused. */
-const useChange = (aOnDone: () => void) => {
+const useChange = (aStage: string, aOnDone: () => void) => {
+    const { recheck } = useStages();
     const [sFailure, setFailure] = useState<Failure>();
     const [sIsBusy, setIsBusy] = useState(false);
     const run = async (aWork: () => Promise<StageChange | undefined>) => {
@@ -50,11 +53,17 @@ const useChange = (aOnDone: () => void) => {
         setFailure(undefined);
         // cancelled with its session: nothing to say
         const sResult = await aWork().catch(() => undefined);
+        // whether it was dropped or renamed meanwhile is asked of the list, not read from the error's words
+        const sLeft = sResult && !sResult.ok && sResult.cause === 'refused' ? await listStages().catch(() => undefined) : undefined;
         setIsBusy(false);
         if (sResult?.ok) aOnDone();
-        else setFailure(sResult);
+        else setFailure(sResult && { ...sResult, isGone: !!sLeft?.ok && !sLeft.data.some(({ stage }) => stage === aStage) });
     };
-    return { run, failure: sFailure, isBusy: sIsBusy, forget: () => setFailure(undefined) };
+    /** Only as the dialog closes: the screen it is over goes with the stage. */
+    const settle = () => {
+        if (sFailure?.isGone) void recheck({ stage: aStage, path: '' });
+    };
+    return { run, failure: sFailure, isBusy: sIsBusy, settle, name: stageLabel(aStage), forget: () => setFailure(undefined) };
 };
 
 interface FrameProps {
@@ -74,9 +83,14 @@ interface FrameProps {
     'data-testid': string;
 }
 
-const Frame = ({ title, confirm, isIdle, isDanger, change, failed, busyText, onConfirm, onClose, children, 'data-testid': testId }: FrameProps) => {
+const Frame = ({ title, confirm, isIdle, isDanger, change, failed, busyText, onConfirm, onClose: aOnClose, children, 'data-testid': testId }: FrameProps) => {
     const { t } = useTranslation();
-    const { failure, isBusy } = change;
+    const { failure, isBusy, settle, name } = change;
+    const sIsGone = !!failure?.isGone;
+    const onClose = () => {
+        aOnClose();
+        settle();
+    };
     return (
         <DocumentDialog
             title={title}
@@ -92,9 +106,9 @@ const Frame = ({ title, confirm, isIdle, isDanger, change, failed, busyText, onC
                     {/* it lost the focus while it waited: refused, it takes it again */}
                     <Button
                         key={String(!!failure)}
-                        autoFocus={!!failure}
+                        autoFocus={!!failure && !sIsGone}
                         variant={isDanger ? 'danger' : 'primary'}
-                        disabled={isIdle}
+                        disabled={isIdle || sIsGone}
                         loading={isBusy}
                         onClick={onConfirm}
                         data-testid={`${testId}-confirm`}
@@ -110,7 +124,9 @@ const Frame = ({ title, confirm, isIdle, isDanger, change, failed, busyText, onC
                     <Alert
                         title={failed}
                         message={
-                            failure.cause === 'no-response'
+                            sIsGone
+                                ? t('workspace.stages.gone.change.message', { stage: name })
+                                : failure.cause === 'no-response'
                                 ? t('workspace.stages.no-answer.hint')
                                 : failure.cause === 'in-use'
                                   ? (busyText ?? t('workspace.stages.busy.message'))
@@ -136,7 +152,7 @@ const RenameModal = ({ stage: { stage, owner, name }, onClose }: DialogProps) =>
     const sField = useRef<HTMLInputElement>(null);
     useEffect(() => sField.current?.select(), []);
     const sNew = sName.trim().toUpperCase();
-    const change = useChange(() => {
+    const change = useChange(stage, () => {
         showTranslatedToast(Toast.success, (aT) => aT('workspace.stages.rename.success', { name: sNew }), { id: 'stage-change' });
         onClose();
         rename(stage, `${owner}.${sNew}`);
@@ -222,7 +238,7 @@ const ModeModal = ({ stage: { stage, isWritable }, onClose }: DialogProps) => {
     const sId = useId();
     const [sPicked, setPicked] = useState(isWritable);
     const sWriters = useGrants(stage)?.filter(({ permission }) => permission === 'WRITE').length;
-    const change = useChange(() => {
+    const change = useChange(stage, () => {
         showTranslatedToast(Toast.success, (aT) => aT('workspace.stages.mode.success', { mode: aT(modeKey(sPicked)) }), { id: 'stage-change' });
         onClose();
         void reload();
@@ -290,7 +306,7 @@ const GiveModal = ({ stage: { stage, owner, isWritable }, onClose }: DialogProps
     const isGiven = (aPermission: StagePermission) => !!sGrants?.some(({ grantee, permission }) => grantee === sAccount && permission === aPermission);
     const isBarred = (aPermission: StagePermission) => aPermission === 'WRITE' && !isWritable;
     const sGiving = sPicked.filter((aOne) => !isGiven(aOne) && !isBarred(aOne));
-    const change = useChange(() => {
+    const change = useChange(stage, () => {
         showTranslatedToast(
             Toast.success,
             (aT) => aT('workspace.stages.give.success', { account: sAccount, permissions: sGiving.map((aOne) => aT(permissionKey(aOne))).join(', ') }),
@@ -374,7 +390,7 @@ const RevokeModal = ({ stage: { stage }, grant: { grantee, permission }, keepsOt
     const { t } = useTranslation();
     const { regrant } = useStages();
     const sIsRead = permission === 'READ';
-    const change = useChange(() => {
+    const change = useChange(stage, () => {
         showTranslatedToast(Toast.success, (aT) => aT('workspace.stages.revoke.success', { account: grantee, permission: aT(permissionKey(permission)) }), {
             id: 'stage-change',
         });

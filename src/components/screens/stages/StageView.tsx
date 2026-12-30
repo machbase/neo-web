@@ -3,20 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { LuFolder, LuFolderSearch, LuRefreshCw, LuTextCursorInput, LuTriangleAlert, LuUserPlus, LuUsers } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
-import { listStageGrants, listStageLevel, type StageGrant, type StageResult } from '@/api/repository/stages';
-import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
+import { listStageGrants, listStageLevel, type StageGrant, type StageLevel } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import { gStageTarget } from '@/recoil/stages';
 import { isCurUserEqualAdmin } from '@/utils';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
-import { useRead, type Read } from '../catalog/useRead';
+import { answered, useRead, type Read } from '../catalog/useRead';
 import { formatSize } from '../history/historyModel';
 import { MonitorTabs } from '../monitor/MonitorTabs';
 import { Waiting } from '../shared/Waiting';
 import { DropStageButton } from './DropStageModal';
 import { modeKey, permissionKey, StageDialog, type StageAsk } from './StageDialogs';
-import { canManageStage, extensionOf, stageLabel } from './stageModel';
+import { canManageStage, extensionOf, failureText, stageLabel } from './stageModel';
 import { StageUnreadText } from './StageUnreadText';
 import { useStages, type StageFolder } from './useStages';
 import catalog from '../catalog/Catalog.module.scss';
@@ -25,12 +24,6 @@ import styles from './StageView.module.scss';
 
 // A stage itself (#1610): what it is, whose, what this account may do with it, and what is in it a folder at a time. Drawn
 // as the mockup (neo-web-1610-시안소스/v3, stg.js sgPg). SYS and its owner see who else was given it, too.
-
-const answered = async <T,>(aAsked: Promise<StageResult<T>>): Promise<T> => {
-    const sResult = await aAsked;
-    if (sResult.ok) return sResult.data;
-    throw new (sResult.unanswered ? NoAnswerError : StatementError)(sResult.reason);
-};
 
 export interface StageViewProps {
     stage: StageFolder;
@@ -198,10 +191,36 @@ const Level = ({ stage: sStage, path, readKey }: StageViewProps & { readKey: str
     const { t } = useTranslation();
     const shortTime = useShortTime();
     const setTarget = useSetRecoilState(gStageTarget);
-    const { reload } = useStages();
+    const { reload, recheck, recheckOnRefusal } = useStages();
     const { stage, owner, canRead, folder } = sStage;
-    const read = useRead(canRead ? readKey : null, () => answered(listStageLevel(stage, path)));
-    const { data, error, reason, loading } = read;
+    const read = useRead(canRead ? readKey : null, () => recheckOnRefusal({ stage, path }, answered(listStageLevel(stage, path))));
+    const { error, reason, loading } = read;
+    /** What was listed after the first part, for as long as that is on screen. */
+    const [sNext, setNext] = useState<{ first?: StageLevel; level?: StageLevel; isReading?: boolean; failure?: string }>({});
+    const sRest = sNext.first === read.data ? sNext : {};
+    const data = sRest.level ?? read.data;
+    const showMore = async () => {
+        const first = read.data;
+        if (!first || !data || sRest.isReading) return;
+        setNext({ first, level: data, isReading: true });
+        const sResult = await listStageLevel(stage, path, data.folders.length + data.files.length).catch(() => undefined);
+        if (sResult && !sResult.ok && !sResult.unanswered) await recheck({ stage, path });
+        setNext((aNow) => {
+            // read again meanwhile, or cancelled with its session
+            if (aNow.first !== first) return aNow;
+            if (!sResult?.ok) return { first, level: data, failure: sResult && failureText(sResult, t) };
+            const { folders, files, isCut } = sResult.data;
+            const sSeen = new Set([...data.folders, ...data.files.map((aFile) => aFile.path)]);
+            return {
+                first,
+                level: {
+                    folders: [...data.folders, ...folders.filter((aPath) => !sSeen.has(aPath))],
+                    files: [...data.files, ...files.filter((aFile) => !sSeen.has(aFile.path))],
+                    isCut,
+                },
+            };
+        });
+    };
     const show = (aPath: string) => setTarget({ stage, path: aPath });
 
     if (!canRead)
@@ -313,7 +332,16 @@ const Level = ({ stage: sStage, path, readKey }: StageViewProps & { readKey: str
             </div>
             <footer className={catalog.foot}>
                 <span>{countText(folders.length, files.length, t)}</span>
-                {isCut ? <span className={styles.more}>{t('workspace.stages.level.more.message')}</span> : null}
+                {isCut ? (
+                    <Button variant="secondary" size="sm" className={catalog.button} loading={sRest.isReading} onClick={() => void showMore()} data-testid="stage-level-more">
+                        {t('workspace.stages.level.more.label')}
+                    </Button>
+                ) : null}
+                {sRest.failure ? (
+                    <span className={styles.more} role="alert">
+                        {t('workspace.stages.level.more.error')} {sRest.failure}
+                    </span>
+                ) : null}
             </footer>
         </>
     );

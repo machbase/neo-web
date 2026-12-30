@@ -10,13 +10,14 @@ const LISTED_FILES = 500;
 /** Every stage visible to this account, ordered consistently. */
 const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION, CREATED_TIME FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 
-/** What READ tells apart by the file's name. A compressed text is read as it is. */
+/** What a file is by its name. A compressed text is read as it is; what a TXT holds is told by reading it (withFormat). */
 const FORMATS: readonly (readonly [RegExp, string])[] = [
     [/\.csv(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'CSV'],
     [/\.tsv(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'TSV'],
     [/\.(jsonl|ndjson)(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'JSON Lines'],
     [/\.json(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'JSON'],
     [/\.parquet$/i, 'Parquet'],
+    [/\.txt(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'TXT'],
 ];
 
 export interface StageFile {
@@ -108,12 +109,15 @@ export const readStageEntry = (aStage: string, aPath: string): Promise<StageResu
         return sRow?.[0] === aPath ? entryOf(aStage, sRow) : undefined;
     });
 
-const readEntries = async (aStage: string) => {
-    const sRows = await readRows(`${entriesSql(aStage)} ORDER BY RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`);
+const readEntries = async (aStage: string, aAnd = '') => {
+    const sRows = await readRows(`${entriesSql(aStage)}${aAnd} ORDER BY RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`);
     const isCut = sRows.length > LISTED_FILES;
     const files = sRows.slice(0, LISTED_FILES).map((aRow) => entryOf(aStage, aRow));
     return { files, isCut };
 };
+/** The files of a stage with the text in their path, past the end of its list too. */
+export const findStageEntries = (aStage: string, aText: string) =>
+    answer(() => readEntries(aStage, ` AND INSTR(LOWER(RELATIVE_PATH), ${sqlString(aText.toLowerCase())}) > 0`));
 /** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */
 export const listStageEntries = (aStage: string) => answer(() => readEntries(aStage));
 
@@ -129,12 +133,12 @@ export interface StageLevel {
 
 const levelSql = (aStage: string, aFolder: string) => `SELECT RELATIVE_PATH, ENTRY_TYPE, SIZE_BYTES, LAST_MODIFIED FROM READ(${sqlString(`@${aStage}/${aFolder}`)}, 'stage.recursive=false')`;
 
-/** What is right in a folder of a stage: `''` is the stage's own, any other ends with a slash. */
-export const listStageLevel = (aStage: string, aFolder: string) =>
+/** What is right in a folder of a stage: `''` is the stage's own, any other ends with a slash. `aFrom`: how many of it are listed already. */
+export const listStageLevel = (aStage: string, aFolder: string, aFrom = 0) =>
     answer(async (): Promise<StageLevel> => {
         let sRows: any[][];
         try {
-            sRows = await readRows(`${levelSql(aStage, aFolder)} ORDER BY ENTRY_TYPE, RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`);
+            sRows = await readRows(`${levelSql(aStage, aFolder)} ORDER BY ENTRY_TYPE, RELATIVE_PATH LIMIT ${aFrom ? `${aFrom}, ` : ''}${LISTED_FILES + 1}`);
         } catch (aError) {
             if (!aFolder || !(aError instanceof StatementError) || aError instanceof NoAnswerError) throw aError;
             // the refusal is the same for a folder that is gone and one that cannot be read: the folder over it tells them apart
@@ -196,11 +200,13 @@ export const listStageFiles = (aFormatOf: (aPath: string) => string | undefined 
 export type FileRef = Pick<StageFile, 'stage' | 'path'> & {
     /** Columns of a text file whose times name no zone (clocksOf): read as the file writes them, not as UTC. */
     clocks?: readonly string[];
+    /** What a TXT file holds (withFormat): READ refuses an option on one it cannot tell. */
+    holds?: 'csv' | 'jsonl' | 'json';
 };
 
 /** The file as a SELECT reads it: goes after FROM. An option is one of READ's own, `name=value` (`all_varchar=true`). */
-export const stageSource = ({ stage, path, clocks = [] }: FileRef, ...aOptions: readonly string[]) =>
-    `READ(${[`@${stage}/${path}`, ...clocks.map((aName) => `type.${aName}=TIMESTAMP WITHOUT TIME ZONE`), ...aOptions].map((aPart) => sqlString(aPart)).join(', ')})`;
+export const stageSource = ({ stage, path, clocks = [], holds }: FileRef, ...aOptions: readonly string[]) =>
+    `READ(${[`@${stage}/${path}`, ...(holds ? [`format=${holds}`] : []), ...clocks.map((aName) => `type.${aName}=TIMESTAMP WITHOUT TIME ZONE`), ...aOptions].map((aPart) => sqlString(aPart)).join(', ')})`;
 
 /** The query that reads a file where it is. */
 export const stageFileQuery = (aFile: FileRef) => `SELECT *\nFROM ${stageSource(aFile)}\nLIMIT 200;\n`;
@@ -215,7 +221,7 @@ export const isInstant = ({ type }: StageColumn) => /^datetime$/i.test(type);
 export const isLocalTime = ({ type }: StageColumn) => /^timestamp without time zone$/i.test(type);
 
 /** A text file, whose times the server takes for UTC when they name no zone, and does not tell. */
-export const isTextFile = ({ path }: FileRef) => /^[CT]SV$/.test(formatOfFile(path) ?? '');
+export const isTextFile = ({ path, holds }: FileRef) => holds === 'csv' || /^[CT]SV$/.test(formatOfFile(path) ?? '');
 /** Text that ends in the zone its time is of. */
 export const ZONE = /(?:Z|[+-]\d{2}:?\d{2})\s*$/i;
 /** Of the columns read as instants, those the file writes without a zone. `aTexts` are the same rows as text (`all_varchar=true`). */
@@ -228,6 +234,17 @@ export const readStageHead = (aFile: FileRef, aLimit: number, ...aOptions: reado
         const { columns = [], types = [], rows = [] } = await readData(`SELECT * FROM ${stageSource(aFile, ...aOptions)} LIMIT ${aLimit}`);
         return { columns: columns.map((name, i): StageColumn => ({ name, type: types[i] })), rows };
     });
+
+/** A TXT file with what it holds, asked of the server: records of JSON, or else text cut by a separator. Any other as it is. */
+export const withFormat = async <T extends FileRef>(aFile: T): Promise<T> => {
+    if (aFile.holds || formatOfFile(aFile.path) !== 'TXT') return aFile;
+    const [sLines, sWhole] = await Promise.all((['jsonl', 'json'] as const).map((holds) => readStageHead({ ...aFile, holds }, 1)));
+    // no answer tells nothing of the file
+    for (const sHead of [sLines, sWhole]) if (!sHead.ok && sHead.unanswered) throw new NoAnswerError(sHead.reason);
+    // a line that is only a number or a quoted word is JSON too: it comes as the one column VALUE
+    const hasFields = (aHead: typeof sLines) => aHead.ok && aHead.data.columns.length > 0 && !(aHead.data.columns.length === 1 && aHead.data.columns[0].name === 'VALUE');
+    return { ...aFile, holds: hasFields(sLines) ? 'jsonl' : hasFields(sWhole) ? 'json' : 'csv' };
+};
 
 export const countStageRows = (aFile: FileRef, ...aOptions: readonly string[]) =>
     answer(async () => Number((await readRows(`SELECT COUNT(*) FROM ${stageSource(aFile, ...aOptions)}`))[0]?.[0] ?? 0));
