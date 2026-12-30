@@ -9955,7 +9955,10 @@
             "restore": {
                 "error": "되돌리기는 반영되지 않았습니다.",
                 "success": "v{{source}} 내용으로 v{{version}}을(를) 만들었습니다.",
-                "label": "v{{version}}으로(로) 되돌리기"
+                "label": "v{{version}}으로(로) 되돌리기",
+                "unsaved": {
+                    "tooltip": "고친 내용을 먼저 저장하거나 버리세요"
+                }
             },
             "restore-unread": {
                 "error": "v{{version}}으로(로) 되돌렸지만 불러오지 못했습니다. {{reason}}"
@@ -9986,7 +9989,10 @@
                 "aria-label": "보는 방법"
             },
             "versions": {
-                "title": "버전"
+                "title": "버전",
+                "count": {
+                    "label": "버전 {{number}}"
+                }
             },
             "restored": {
                 "label": "v{{version}}에서 되돌림"
@@ -10342,7 +10348,10 @@
                 }
             },
             "newer": {
-                "body": "v{{version}}에서 고치는 동안 v{{latest}}이(가) 저장됐습니다. 지금 내용을 v{{next}}으로(로) 저장하면 v{{latest}}의 내용은 버전 기록에만 남습니다."
+                "body": "v{{version}}에서 고치는 동안 v{{latest}}이(가) 저장됐습니다. 지금 내용을 v{{next}}으로(로) 저장하면 v{{latest}}의 내용은 버전 기록에만 남습니다.",
+                "discard": {
+                    "label": "고친 내용 버리고 v{{version}} 열기"
+                }
             },
             "newer-unread": {
                 "body": "v{{version}}에서 고치는 동안 새 버전이 저장됐지만 불러오지 못했습니다. 변경 내용은 저장되지 않았습니다."
@@ -10547,6 +10556,284 @@
                 },
                 "delete-unread": {
                     "error": "안에 있는 문서를 확인하지 못했습니다."
+                }
+            },
+            "unsaved": {
+                "label": "저장하지 않음",
+                "copy": {
+                    "label": "저장하지 않은 내용 복사"
+                }
+            },
+            "discard": {
+                "tooltip": "고친 내용 버리기",
+                "success": "고친 내용을 버렸습니다.",
+                "undo": {
+                    "label": "되살리기"
+                }
+            },
+            "open-tab": {
+                "tooltip": "새 탭에서 열기",
+                "unsaved": {
+                    "tooltip": "새 탭에서 열려면 먼저 저장하세요"
+                }
+            },
+            "old": {
+                "title": "v{{version}}을(를) 보고 있습니다.",
+                "body": "옛 버전은 고칠 수 없습니다.",
+                "unsaved": {
+                    "body": "옛 버전은 고칠 수 없습니다. 고치던 내용은 그대로 있습니다."
+                },
+                "back": {
+                    "label": "v{{version}}으로(로) 돌아가기"
+                }
+            },
+            "size": {
+                "near": {
+                    "body": "{{most}} KB 중 {{size}} KB를 썼습니다. 더 큰 내용은 스테이지 파일로 두세요."
+                },
+                "over": {
+                    "body": "저장할 수 없습니다. 지금 {{size}} KB이고, 문서 하나는 {{most}} KB까지입니다. 내용을 줄이거나 스테이지 파일로 두세요."
+                }
+            },
+            "run": {
+                "statement": {
+                    "label": "문장 실행",
+                    "hint": "{{key}}로 커서가 있는 문장 실행"
+                },
+                "all": {
+                    "label": "전체 실행"
+                },
+                "script": {
+                    "label": "실행",
+                    "hint": "{{key}}로 실행"
+                },
+                "stop": {
+                    "label": "중지"
+                },
+                "idle": {
+                    "title": "아직 실행하지 않았습니다",
+                    "body": "{{key}}로 실행하면 결과가 여기에 나옵니다."
+                },
+                "running": {
+                    "title": "실행 중 {{seconds}}초",
+                    "body": "실행하는 동안에도 계속 고칠 수 있습니다."
+                },
+                "failed": {
+                    "title": "실행하지 못했습니다"
+                },
+                "stopped": {
+                    "title": "실행을 중지했습니다",
+                    "body": "데이터를 바꾸는 문장은 이미 반영됐을 수 있습니다."
+                },
+                "too-large": {
+                    "title": "결과가 너무 커서 보여 줄 수 없습니다",
+                    "body": "50 MB를 넘었습니다. 시간 범위나 행 수를 줄이세요."
+                },
+                "no-rows": {
+                    "message": "행이 없습니다"
+                },
+                "no-output": {
+                    "title": "실행했고, 돌아온 내용이 없습니다"
+                },
+                "result": {
+                    "label": "결과"
+                },
+                "parts": {
+                    "aria-label": "문장별 결과"
+                },
+                "part": {
+                    "label": "결과 {{number}}"
+                },
+                "part-failed": {
+                    "label": "결과 {{number}} 실패"
+                },
+                "first-rows": {
+                    "label": "처음 {{countText}}행"
+                },
+                "names": {
+                    "label": "첫 행은 컬럼 이름"
+                },
+                "more": {
+                    "error": "다음 행을 불러오지 못했습니다."
+                },
+                "running-step": {
+                    "label": "문장 {{of}}개 중 {{at}}번째"
+                }
+            },
+            "view": {
+                "table": {
+                    "label": "표"
+                },
+                "chart": {
+                    "label": "차트"
+                },
+                "text": {
+                    "label": "텍스트"
+                },
+                "both": {
+                    "label": "나란히"
+                },
+                "preview": {
+                    "label": "미리보기"
+                },
+                "show-text": {
+                    "label": "텍스트로 보기"
+                },
+                "no-table": {
+                    "title": "표로 볼 수 없습니다"
+                }
+            },
+            "csv": {
+                "empty": {
+                    "title": "빈 CSV입니다",
+                    "body": "텍스트로 바꿔 컬럼 이름부터 입력하세요."
+                },
+                "break": {
+                    "tooltip": "줄바꿈이 있습니다. 텍스트에서 고치세요."
+                },
+                "field": {
+                    "aria-label": "{{row}}행 {{column}}"
+                },
+                "add-row": {
+                    "label": "행 추가"
+                },
+                "broken": {
+                    "body": "닫지 않은 따옴표가 있습니다. 텍스트로 바꿔 고치세요."
+                }
+            },
+            "json": {
+                "invalid": {
+                    "body": "JSON 형식이 맞지 않습니다. 텍스트로 바꿔 고치세요."
+                },
+                "other": {
+                    "body": "객체나 배열이 줄지어 있는 배열만 표로 볼 수 있습니다."
+                }
+            },
+            "export": {
+                "title": "결과 저장",
+                "convert": {
+                    "title": "다른 형식으로 저장"
+                },
+                "to": {
+                    "label": "저장할 곳"
+                },
+                "stage": {
+                    "label": "스테이지",
+                    "hint": "서버 폴더에 파일로"
+                },
+                "stage-rows": {
+                    "hint": "SQL 결과만 저장할 수 있음"
+                },
+                "stage-bridge": {
+                    "hint": "브리지 결과는 저장할 수 없음"
+                },
+                "stage-query": {
+                    "hint": "SELECT 결과만 저장할 수 있음"
+                },
+                "computer": {
+                    "label": "내 컴퓨터",
+                    "hint": "브라우저로 내려받기"
+                },
+                "format": {
+                    "label": "파일 형식"
+                },
+                "computer-csv": {
+                    "hint": "SQL 결과는 CSV로 내려받습니다. 다른 형식은 스테이지에 저장하세요."
+                },
+                "computer-text": {
+                    "hint": "지금 보이는 내용은 텍스트 형식으로만 저장할 수 있습니다."
+                },
+                "parquet": {
+                    "hint": "용량이 작고 컬럼 형식이 그대로 남습니다."
+                },
+                "csv": {
+                    "hint": "엑셀과 대부분의 도구에서 열립니다. 시각은 UTC 텍스트로 저장됩니다."
+                },
+                "tsv": {
+                    "hint": "탭으로 나눈 텍스트입니다. 시각은 UTC 텍스트로 저장됩니다."
+                },
+                "jsonl": {
+                    "hint": "한 줄에 한 행입니다. 시각은 UTC 텍스트로 저장됩니다."
+                },
+                "json": {
+                    "hint": "전체 결과가 배열 하나입니다. 시각은 UTC 텍스트로 저장됩니다."
+                },
+                "hdf5": {
+                    "hint": "MATLAB과 Python(h5py)에서 읽습니다. 시각은 나노초 정수로 저장됩니다."
+                },
+                "npy": {
+                    "hint": "NumPy 배열 하나로 저장합니다."
+                },
+                "npz": {
+                    "hint": "컬럼마다 NumPy 배열로 나눠 압축합니다."
+                },
+                "no-stage": {
+                    "title": "쓸 수 있는 스테이지가 없습니다.",
+                    "body": "읽기와 쓰기로 등록한 스테이지에 쓰기 권한이 있어야 합니다."
+                },
+                "folder": {
+                    "label": "폴더",
+                    "placeholder": "맨 위 폴더",
+                    "error": "쓸 수 없는 폴더 이름입니다."
+                },
+                "name": {
+                    "label": "파일 이름"
+                },
+                "name-letters": {
+                    "error": "이름에 쓸 수 없는 글자가 있습니다."
+                },
+                "taken": {
+                    "error": "같은 이름의 파일이 이미 있습니다."
+                },
+                "unanswered": {
+                    "error": "서버가 답하지 않았습니다. 다시 저장하기 전에 스테이지를 확인하세요."
+                },
+                "same-names": {
+                    "title": "이름이 같은 컬럼이 있습니다.",
+                    "body": "AS로 이름을 다르게 정하세요: {{names}}"
+                },
+                "refused": {
+                    "title": "저장하지 못했습니다."
+                },
+                "refuses-null": {
+                    "body": "{{format}} 형식은 글자 컬럼의 빈 값(NULL)을 담지 못합니다."
+                },
+                "to-parquet": {
+                    "label": "Parquet으로 바꾸기"
+                },
+                "busy": {
+                    "body": "저장하는 중입니다. 창을 닫아도 계속됩니다."
+                },
+                "query": {
+                    "body": "조회를 다시 실행해 전체 행을 저장합니다."
+                },
+                "rows": {
+                    "body": "{{countText}}행을 저장합니다."
+                },
+                "sql": {
+                    "label": "실행할 SQL 보기"
+                },
+                "save": {
+                    "label": "스테이지에 저장"
+                },
+                "download": {
+                    "label": "내려받기"
+                },
+                "downloaded": {
+                    "success": "{{file}} 파일을 내려받았습니다."
+                },
+                "success": "{{file}} 파일을 저장했습니다.",
+                "sized": {
+                    "success": "{{file}} 파일을 저장했습니다({{size}})."
+                },
+                "see": {
+                    "label": "스테이지에서 보기"
+                },
+                "failed": {
+                    "error": "{{file}} 파일을 저장하지 못했습니다. {{reason}}"
+                },
+                "reason": {
+                    "label": "{{reason}}"
                 }
             }
         },

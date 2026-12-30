@@ -6,6 +6,7 @@ import { Toast } from '@/design-system/components';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { gLibraryAsk } from '@/recoil/library';
 import { endingOf, withKind } from './documentKinds';
+import { carryDraft } from './drafts';
 import { useDocTab } from './useDocTab';
 import { useLibrary } from './useLibrary';
 import { workspaceFailureText } from './workspaceFailure';
@@ -72,11 +73,13 @@ export const useRename = ({ view, onRenamed, onConflict, onClosed, onBusy }: Use
         if (!sResult) return;
         if (sResult.ok) {
             carryOn(sResult.data);
+            carryDraft(aDoc.id, sResult.data.version);
             onRenamed(sResult.data);
             showTranslatedToast(Toast.success, (t) => t('workspace.library.rename.success', { version: sResult.data.version }), { id: 'library-rename' });
         } else if (sResult.cause === 'conflict') onConflict(aDoc.id);
         else if (sResult.cause === 'unread') {
             carryOn({ id: aDoc.id, name: aName, version: aDoc.version + 1 });
+            carryDraft(aDoc.id, aDoc.version + 1);
             void reload();
             showTranslatedToast(Toast.error, (t) => t('workspace.library.rename-unread.error', { name: aName, reason: workspaceFailureText(sResult, t) }), {
                 id: 'library-rename',

@@ -9978,7 +9978,10 @@
             "restore": {
                 "error": "The version was not restored.",
                 "success": "Made v{{version}} from v{{source}}.",
-                "label": "Restore v{{version}}"
+                "label": "Restore v{{version}}",
+                "unsaved": {
+                    "tooltip": "Save or discard your changes first"
+                }
             },
             "restore-unread": {
                 "error": "Restored v{{version}}, but could not load it. {{reason}}"
@@ -10009,7 +10012,10 @@
                 "aria-label": "How to look at this version"
             },
             "versions": {
-                "title": "Versions"
+                "title": "Versions",
+                "count": {
+                    "label": "Versions {{number}}"
+                }
             },
             "restored": {
                 "label": "Restored from v{{version}}"
@@ -10373,7 +10379,10 @@
                 }
             },
             "newer": {
-                "body": "v{{latest}} was saved while you were editing v{{version}}. If you save yours as v{{next}}, what v{{latest}} holds stays only in the version history."
+                "body": "v{{latest}} was saved while you were editing v{{version}}. If you save yours as v{{next}}, what v{{latest}} holds stays only in the version history.",
+                "discard": {
+                    "label": "Discard mine and open v{{version}}"
+                }
             },
             "newer-unread": {
                 "body": "A newer version was saved while you were editing v{{version}}, and it could not be loaded. Your changes were not saved."
@@ -10583,6 +10592,284 @@
                 },
                 "delete-unread": {
                     "error": "What is in it could not be checked."
+                }
+            },
+            "unsaved": {
+                "label": "Not saved",
+                "copy": {
+                    "label": "Copy unsaved text"
+                }
+            },
+            "discard": {
+                "tooltip": "Discard changes",
+                "success": "Changes discarded.",
+                "undo": {
+                    "label": "Undo"
+                }
+            },
+            "open-tab": {
+                "tooltip": "Open in a new tab",
+                "unsaved": {
+                    "tooltip": "Save first to open it in a new tab"
+                }
+            },
+            "old": {
+                "title": "You are looking at v{{version}}.",
+                "body": "An older version cannot be edited.",
+                "unsaved": {
+                    "body": "An older version cannot be edited. Your unsaved changes are kept."
+                },
+                "back": {
+                    "label": "Back to v{{version}}"
+                }
+            },
+            "size": {
+                "near": {
+                    "body": "{{size}} KB of {{most}} KB used. For larger content, use a file in a stage."
+                },
+                "over": {
+                    "body": "This cannot be saved: it is {{size}} KB, and a document holds up to {{most}} KB. Shorten it, or use a file in a stage."
+                }
+            },
+            "run": {
+                "statement": {
+                    "label": "Run statement",
+                    "hint": "{{key}} runs the statement at the cursor"
+                },
+                "all": {
+                    "label": "Run all"
+                },
+                "script": {
+                    "label": "Run",
+                    "hint": "{{key}} to run"
+                },
+                "stop": {
+                    "label": "Stop"
+                },
+                "idle": {
+                    "title": "Not run yet",
+                    "body": "Press {{key}} to run it. The result appears here."
+                },
+                "running": {
+                    "title": "Running, {{seconds}} s",
+                    "body": "You can keep editing while it runs."
+                },
+                "failed": {
+                    "title": "Could not run it"
+                },
+                "stopped": {
+                    "title": "Stopped",
+                    "body": "A statement that changes data may already have taken effect."
+                },
+                "too-large": {
+                    "title": "The result is too large to show",
+                    "body": "It is over 50 MB. Narrow the time range or take fewer rows."
+                },
+                "no-rows": {
+                    "message": "No rows"
+                },
+                "no-output": {
+                    "title": "It ran, and returned nothing"
+                },
+                "result": {
+                    "label": "Result"
+                },
+                "parts": {
+                    "aria-label": "Results by statement"
+                },
+                "part": {
+                    "label": "Result {{number}}"
+                },
+                "part-failed": {
+                    "label": "Result {{number}} failed"
+                },
+                "first-rows": {
+                    "label": "First {{countText}} rows"
+                },
+                "names": {
+                    "label": "First row is column names"
+                },
+                "more": {
+                    "error": "Could not load more rows."
+                },
+                "running-step": {
+                    "label": "statement {{at}} of {{of}}"
+                }
+            },
+            "view": {
+                "table": {
+                    "label": "Table"
+                },
+                "chart": {
+                    "label": "Chart"
+                },
+                "text": {
+                    "label": "Text"
+                },
+                "both": {
+                    "label": "Side by side"
+                },
+                "preview": {
+                    "label": "Preview"
+                },
+                "show-text": {
+                    "label": "Show as text"
+                },
+                "no-table": {
+                    "title": "Cannot be shown as a table"
+                }
+            },
+            "csv": {
+                "empty": {
+                    "title": "This CSV is empty",
+                    "body": "Switch to Text and enter the column names first."
+                },
+                "break": {
+                    "tooltip": "It has a line break. Edit it as text."
+                },
+                "field": {
+                    "aria-label": "Row {{row}}, {{column}}"
+                },
+                "add-row": {
+                    "label": "Add row"
+                },
+                "broken": {
+                    "body": "A quotation mark is not closed. Switch to Text and fix it."
+                }
+            },
+            "json": {
+                "invalid": {
+                    "body": "This is not valid JSON. Switch to Text and fix it."
+                },
+                "other": {
+                    "body": "Only an array of objects or of arrays can be shown as a table."
+                }
+            },
+            "export": {
+                "title": "Save result",
+                "convert": {
+                    "title": "Save as another format"
+                },
+                "to": {
+                    "label": "Save to"
+                },
+                "stage": {
+                    "label": "Stage",
+                    "hint": "A file in a server folder"
+                },
+                "stage-rows": {
+                    "hint": "Only for SQL results"
+                },
+                "stage-bridge": {
+                    "hint": "Not for results from a bridge"
+                },
+                "stage-query": {
+                    "hint": "Only for SELECT results"
+                },
+                "computer": {
+                    "label": "This computer",
+                    "hint": "Download in the browser"
+                },
+                "format": {
+                    "label": "File format"
+                },
+                "computer-csv": {
+                    "hint": "A SQL result is downloaded as CSV. For another format, save it to a stage."
+                },
+                "computer-text": {
+                    "hint": "Only text formats can be made from what is shown here."
+                },
+                "parquet": {
+                    "hint": "Small, and keeps the column types."
+                },
+                "csv": {
+                    "hint": "Opens in Excel and most tools. Times are saved as text in UTC."
+                },
+                "tsv": {
+                    "hint": "Text separated by tabs. Times are saved as text in UTC."
+                },
+                "jsonl": {
+                    "hint": "One row on each line. Times are saved as text in UTC."
+                },
+                "json": {
+                    "hint": "The whole result in one array. Times are saved as text in UTC."
+                },
+                "hdf5": {
+                    "hint": "Read by MATLAB and Python (h5py). Times are saved as whole nanoseconds."
+                },
+                "npy": {
+                    "hint": "Saved as one NumPy array."
+                },
+                "npz": {
+                    "hint": "A NumPy array for each column, compressed together."
+                },
+                "no-stage": {
+                    "title": "No stage can be written to.",
+                    "body": "It must be registered for reading and writing, and you need permission to write to it."
+                },
+                "folder": {
+                    "label": "Folder",
+                    "placeholder": "Top folder",
+                    "error": "This folder cannot be used."
+                },
+                "name": {
+                    "label": "File name"
+                },
+                "name-letters": {
+                    "error": "The name has a character that cannot be used."
+                },
+                "taken": {
+                    "error": "A file of this name is already here."
+                },
+                "unanswered": {
+                    "error": "No answer from the server. Look in the stage before saving again."
+                },
+                "same-names": {
+                    "title": "Two columns have the same name.",
+                    "body": "Give them different names with AS: {{names}}"
+                },
+                "refused": {
+                    "title": "It was not saved."
+                },
+                "refuses-null": {
+                    "body": "{{format}} cannot hold empty values (NULL) in text columns."
+                },
+                "to-parquet": {
+                    "label": "Change to Parquet"
+                },
+                "busy": {
+                    "body": "Saving. It goes on if you close this window."
+                },
+                "query": {
+                    "body": "The query is run again, and all of its rows are saved."
+                },
+                "rows": {
+                    "body": "Rows to save: {{countText}}"
+                },
+                "sql": {
+                    "label": "Show the SQL to run"
+                },
+                "save": {
+                    "label": "Save to stage"
+                },
+                "download": {
+                    "label": "Download"
+                },
+                "downloaded": {
+                    "success": "Downloaded {{file}}."
+                },
+                "success": "Saved {{file}}.",
+                "sized": {
+                    "success": "Saved {{file}} ({{size}})."
+                },
+                "see": {
+                    "label": "See in Stages"
+                },
+                "failed": {
+                    "error": "Could not save {{file}}. {{reason}}"
+                },
+                "reason": {
+                    "label": "{{reason}}"
                 }
             }
         },

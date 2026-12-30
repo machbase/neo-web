@@ -9962,7 +9962,10 @@
             "restore": {
                 "error": "版本未还原。",
                 "success": "已从 v{{source}} 创建 v{{version}}。",
-                "label": "还原 v{{version}}"
+                "label": "还原 v{{version}}",
+                "unsaved": {
+                    "tooltip": "请先保存或放弃更改"
+                }
             },
             "restore-unread": {
                 "error": "已还原 v{{version}}，但无法加载。{{reason}}"
@@ -9993,7 +9996,10 @@
                 "aria-label": "版本查看方式"
             },
             "versions": {
-                "title": "版本历史"
+                "title": "版本历史",
+                "count": {
+                    "label": "版本 {{number}}"
+                }
             },
             "restored": {
                 "label": "从 v{{version}} 还原"
@@ -10349,7 +10355,10 @@
                 }
             },
             "newer": {
-                "body": "编辑 v{{version}} 期间，有人保存了 v{{latest}}。如果将您的内容保存为 v{{next}}，v{{latest}} 的内容将仅保留在历史版本中。"
+                "body": "编辑 v{{version}} 期间，有人保存了 v{{latest}}。如果将您的内容保存为 v{{next}}，v{{latest}} 的内容将仅保留在历史版本中。",
+                "discard": {
+                    "label": "放弃更改并打开 v{{version}}"
+                }
             },
             "newer-unread": {
                 "body": "编辑 v{{version}} 期间，有人保存了新版本，但无法加载。您的更改未保存。"
@@ -10554,6 +10563,284 @@
                 },
                 "delete-unread": {
                     "error": "无法确认其中的文档。"
+                }
+            },
+            "unsaved": {
+                "label": "未保存",
+                "copy": {
+                    "label": "复制未保存的内容"
+                }
+            },
+            "discard": {
+                "tooltip": "放弃更改",
+                "success": "已放弃更改。",
+                "undo": {
+                    "label": "撤销"
+                }
+            },
+            "open-tab": {
+                "tooltip": "在新标签页中打开",
+                "unsaved": {
+                    "tooltip": "请先保存，再在新标签页中打开"
+                }
+            },
+            "old": {
+                "title": "正在查看 v{{version}}。",
+                "body": "旧版本无法编辑。",
+                "unsaved": {
+                    "body": "旧版本无法编辑。未保存的更改仍然保留。"
+                },
+                "back": {
+                    "label": "返回 v{{version}}"
+                }
+            },
+            "size": {
+                "near": {
+                    "body": "已使用 {{size}} KB，上限为 {{most}} KB。更大的内容请使用暂存区中的文件。"
+                },
+                "over": {
+                    "body": "无法保存。当前为 {{size}} KB，每个文档最多 {{most}} KB。请缩减内容，或使用暂存区中的文件。"
+                }
+            },
+            "run": {
+                "statement": {
+                    "label": "运行语句",
+                    "hint": "按 {{key}} 运行光标处的语句"
+                },
+                "all": {
+                    "label": "全部运行"
+                },
+                "script": {
+                    "label": "运行",
+                    "hint": "按 {{key}} 运行"
+                },
+                "stop": {
+                    "label": "停止"
+                },
+                "idle": {
+                    "title": "尚未运行",
+                    "body": "按 {{key}} 运行后，结果将显示在此处。"
+                },
+                "running": {
+                    "title": "正在运行 {{seconds}} 秒",
+                    "body": "运行期间可以继续编辑。"
+                },
+                "failed": {
+                    "title": "无法运行"
+                },
+                "stopped": {
+                    "title": "已停止运行",
+                    "body": "更改数据的语句可能已经生效。"
+                },
+                "too-large": {
+                    "title": "结果过大，无法显示",
+                    "body": "结果超过 50 MB。请缩小时间范围或减少行数。"
+                },
+                "no-rows": {
+                    "message": "没有行"
+                },
+                "no-output": {
+                    "title": "已运行，没有返回内容"
+                },
+                "result": {
+                    "label": "结果"
+                },
+                "parts": {
+                    "aria-label": "各语句的结果"
+                },
+                "part": {
+                    "label": "结果 {{number}}"
+                },
+                "part-failed": {
+                    "label": "结果 {{number}} 失败"
+                },
+                "first-rows": {
+                    "label": "前 {{countText}} 行"
+                },
+                "names": {
+                    "label": "首行为列名"
+                },
+                "more": {
+                    "error": "无法加载更多行。"
+                },
+                "running-step": {
+                    "label": "第 {{at}} 条语句，共 {{of}} 条"
+                }
+            },
+            "view": {
+                "table": {
+                    "label": "表格"
+                },
+                "chart": {
+                    "label": "图表"
+                },
+                "text": {
+                    "label": "文本"
+                },
+                "both": {
+                    "label": "并排"
+                },
+                "preview": {
+                    "label": "预览"
+                },
+                "show-text": {
+                    "label": "以文本显示"
+                },
+                "no-table": {
+                    "title": "无法以表格显示"
+                }
+            },
+            "csv": {
+                "empty": {
+                    "title": "此 CSV 为空",
+                    "body": "请切换到文本，先输入列名。"
+                },
+                "break": {
+                    "tooltip": "其中包含换行。请以文本方式编辑。"
+                },
+                "field": {
+                    "aria-label": "第 {{row}} 行 {{column}}"
+                },
+                "add-row": {
+                    "label": "添加行"
+                },
+                "broken": {
+                    "body": "有未闭合的引号。请切换到文本进行修正。"
+                }
+            },
+            "json": {
+                "invalid": {
+                    "body": "JSON 格式不正确。请切换到文本进行修正。"
+                },
+                "other": {
+                    "body": "只有由对象或数组组成的数组才能以表格显示。"
+                }
+            },
+            "export": {
+                "title": "保存结果",
+                "convert": {
+                    "title": "另存为其他格式"
+                },
+                "to": {
+                    "label": "保存到"
+                },
+                "stage": {
+                    "label": "暂存区",
+                    "hint": "保存为服务器文件夹中的文件"
+                },
+                "stage-rows": {
+                    "hint": "仅支持 SQL 结果"
+                },
+                "stage-bridge": {
+                    "hint": "不支持桥接的结果"
+                },
+                "stage-query": {
+                    "hint": "仅支持 SELECT 结果"
+                },
+                "computer": {
+                    "label": "此电脑",
+                    "hint": "通过浏览器下载"
+                },
+                "format": {
+                    "label": "文件格式"
+                },
+                "computer-csv": {
+                    "hint": "SQL 结果以 CSV 格式下载。如需其他格式，请保存到暂存区。"
+                },
+                "computer-text": {
+                    "hint": "当前显示的内容只能保存为文本格式。"
+                },
+                "parquet": {
+                    "hint": "文件小，并保留列类型。"
+                },
+                "csv": {
+                    "hint": "可在 Excel 和大多数工具中打开。时间以 UTC 文本保存。"
+                },
+                "tsv": {
+                    "hint": "以制表符分隔的文本。时间以 UTC 文本保存。"
+                },
+                "jsonl": {
+                    "hint": "每行一条记录。时间以 UTC 文本保存。"
+                },
+                "json": {
+                    "hint": "全部结果为一个数组。时间以 UTC 文本保存。"
+                },
+                "hdf5": {
+                    "hint": "可用 MATLAB 和 Python（h5py）读取。时间以纳秒整数保存。"
+                },
+                "npy": {
+                    "hint": "保存为一个 NumPy 数组。"
+                },
+                "npz": {
+                    "hint": "每列一个 NumPy 数组，一起压缩。"
+                },
+                "no-stage": {
+                    "title": "没有可写入的暂存区。",
+                    "body": "需要对注册为可读写的暂存区拥有写入权限。"
+                },
+                "folder": {
+                    "label": "文件夹",
+                    "placeholder": "顶层文件夹",
+                    "error": "无法使用此文件夹名称。"
+                },
+                "name": {
+                    "label": "文件名"
+                },
+                "name-letters": {
+                    "error": "名称中包含无法使用的字符。"
+                },
+                "taken": {
+                    "error": "已存在同名文件。"
+                },
+                "unanswered": {
+                    "error": "服务器没有响应。再次保存前，请先查看暂存区。"
+                },
+                "same-names": {
+                    "title": "存在同名的列。",
+                    "body": "请用 AS 指定不同的名称：{{names}}"
+                },
+                "refused": {
+                    "title": "未能保存。"
+                },
+                "refuses-null": {
+                    "body": "{{format}} 格式无法保存文本列中的空值（NULL）。"
+                },
+                "to-parquet": {
+                    "label": "改为 Parquet"
+                },
+                "busy": {
+                    "body": "正在保存。关闭此窗口后仍会继续。"
+                },
+                "query": {
+                    "body": "将重新运行查询并保存所有行。"
+                },
+                "rows": {
+                    "body": "将保存 {{countText}} 行。"
+                },
+                "sql": {
+                    "label": "查看要运行的 SQL"
+                },
+                "save": {
+                    "label": "保存到暂存区"
+                },
+                "download": {
+                    "label": "下载"
+                },
+                "downloaded": {
+                    "success": "已下载 {{file}}。"
+                },
+                "success": "已保存 {{file}}。",
+                "sized": {
+                    "success": "已保存 {{file}}（{{size}}）。"
+                },
+                "see": {
+                    "label": "在暂存区中查看"
+                },
+                "failed": {
+                    "error": "无法保存 {{file}}。{{reason}}"
+                },
+                "reason": {
+                    "label": "{{reason}}"
                 }
             }
         },

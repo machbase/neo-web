@@ -94,3 +94,51 @@ export const ConflictModal = ({ pConflict, pOnShow, pOnClose }: { pConflict: Con
         </DocumentDialog>
     );
 };
+
+export interface NewerModalProps {
+    /** The version the changes were made from, and the latest one; without it the document could not be read again. */
+    base: number;
+    latest?: number;
+    isSaving: boolean;
+    onSave: () => void;
+    /** Gives up the changes for the latest version. */
+    onOpen: () => void;
+    onClose: () => void;
+}
+
+/** Asked before changes are saved over a version they were not made from. */
+export const NewerModal = ({ base, latest, isSaving, onSave, onOpen, onClose }: NewerModalProps) => {
+    const { t } = useTranslation();
+    return (
+        <DocumentDialog
+            title={t('workspace.library.conflict.title')}
+            isBusy={isSaving}
+            onClose={onClose}
+            className={dialog.ground}
+            data-testid="library-newer-modal"
+            footer={
+                <>
+                    <Button variant="secondary" className={dialog.plain} disabled={isSaving} onClick={onClose}>
+                        {t('common.cancel.label')}
+                    </Button>
+                    {latest ? (
+                        <>
+                            <Button variant="secondary" className={dialog.plain} disabled={isSaving} onClick={onOpen} data-testid="library-newer-open">
+                                {t('workspace.library.newer.discard.label', { version: latest })}
+                            </Button>
+                            <Button loading={isSaving} onClick={onSave} data-testid="library-newer-save">
+                                {t('workspace.library.save-version.label', { version: latest + 1 })}
+                            </Button>
+                        </>
+                    ) : null}
+                </>
+            }
+        >
+            <p>
+                {latest
+                    ? t('workspace.library.newer.body', { latest, version: base, next: latest + 1 })
+                    : t('workspace.library.newer-unread.body', { version: base })}
+            </p>
+        </DocumentDialog>
+    );
+};

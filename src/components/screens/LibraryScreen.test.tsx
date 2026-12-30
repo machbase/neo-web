@@ -8,7 +8,26 @@ import { DocumentBand, DocumentVersion } from './library/DocumentTab';
 import { DocumentTabDialogs } from './library/DocumentTabDialogs';
 import { useDocTab } from './library/useDocTab';
 import { getRecentDocuments } from '@/utils/recentFiles';
+import { getTqlChart } from '@/api/repository/machiot';
+import { postSplitter } from '@/api/repository/api';
+import { exportToStage } from '@/api/repository/resultExport';
+import { listStages } from '@/api/repository/stages';
+import { clearDrafts } from './library/drafts';
 import { LibraryScreen } from './LibraryScreen';
+
+jest.mock('@/api/repository/machiot', () => ({ ...jest.requireActual('@/api/repository/machiot'), getTqlChart: jest.fn() }));
+jest.mock('@/api/repository/api', () => ({ ...jest.requireActual('@/api/repository/api'), postSplitter: jest.fn() }));
+jest.mock('@/api/repository/resultExport', () => ({ ...jest.requireActual('@/api/repository/resultExport'), exportToStage: jest.fn() }));
+jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn() }));
+jest.mock('@/api/repository/currentDatabase', () => ({ ...jest.requireActual('@/api/repository/currentDatabase'), ensureCurrentDatabase: async () => undefined }));
+jest.mock('@/api/repository/queryHistory', () => ({ ...jest.requireActual('@/api/repository/queryHistory'), recordQueryRun: jest.fn() }));
+jest.mock('react-virtuoso', () => ({
+    ...jest.requireActual('react-virtuoso'),
+    TableVirtuoso: ({ data, itemContent }: any) => <table><tbody>{data.map((aItem: any, i: number) => <tr key={i}>{itemContent(i, aItem)}</tr>)}</tbody></table>,
+}));
+jest.mock('./catalog/DataGrid', () => ({
+    DataGrid: ({ columns, rows, onEndReached }: any) => <pre data-testid="grid" onClick={onEndReached}>{[columns, ...rows].map((aRow: any[]) => aRow.join(',')).join('|')}</pre>,
+}));
 
 jest.mock('@/api/repository/workspaceDocs', () => ({
     ...jest.createMockFromModule<object>('@/api/repository/workspaceDocs'),
@@ -20,6 +39,12 @@ jest.mock('./library/TazCharts', () => ({ useRollups: () => undefined, TazChart:
 jest.mock('@/components/worksheet/Markdown', () => ({ Markdown: ({ pContents }: any) => <p>{pContents}</p> }));
 jest.mock('@/components/monaco/CodeView', () => ({
     CodeView: ({ text }: any) => <pre data-testid="code">{Array.isArray(text) ? text.map((aLine: any) => `${aLine.mark ?? ' '}${aLine.text}`).join('|') : text}</pre>,
+}));
+
+jest.mock('@/components/monaco/MonacoEditor', () => ({
+    MonacoEditor: ({ pText, onChange, onRunCode }: any) => (
+        <textarea data-testid="editor" value={pText} onChange={(aEvent) => onChange(aEvent.target.value)} onKeyDown={(aEvent) => aEvent.key === 'Enter' && onRunCode(pText)} />
+    ),
 }));
 
 const mock = <T extends (...aArgs: any[]) => any>(aFunction: T) => aFunction as unknown as jest.Mock;
@@ -48,20 +73,32 @@ const click = async (aId: string) => {
         fireEvent.click(screen.getByTestId(aId));
     });
 };
-const code = () => screen.getByTestId('code').textContent;
+/** With the list of versions. */
+const showVersions = async () => {
+    await show();
+    await click('library-show-versions');
+};
+const code = () => (screen.queryByTestId('editor') as HTMLTextAreaElement | null)?.value ?? screen.getByTestId('code').textContent;
 
 beforeEach(() => {
     jest.resetAllMocks();
     localStorage.clear();
+    clearDrafts();
     mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2)]));
     mock(getWorkspaceDoc).mockResolvedValue(good(view(2)));
     mock(getWorkspaceDocContent).mockResolvedValue(good('SELECT 1;'));
 });
 
 it('shows the latest version, and an older one beside what changed since', async () => {
-    await show();
-    expect(code()).toBe('SELECT 2;');
+    await showVersions();
+    // the list is opened to see what changed
+    expect(code()).toBe('-SELECT 1;|+SELECT 2;');
     expect(screen.queryByTestId('library-restore')).toBeNull();
+    await click('library-look-content');
+    expect(code()).toBe('SELECT 2;');
+    // picking a version, the one on screen too, asks for the same
+    await click('library-version-2');
+    expect(code()).toBe('-SELECT 1;|+SELECT 2;');
     await click('library-version-1');
     expect(code()).toBe('SELECT 1;');
     // the first version has nothing before it
@@ -85,7 +122,7 @@ const row = (aRevision: number) => screen.getByTestId(`library-version-${aRevisi
 
 it('says beside each version how much it changed, once the others are read', async () => {
     versions({ 1: 'a', 2: 'a\nb', 3: 'a\nb', 4: 'c\nb' });
-    await show();
+    await showVersions();
     expect(row(4)).toHaveTextContent('+1−1');
     expect(row(3)).toHaveTextContent('No change');
     expect(row(2)).toHaveTextContent('+1');
@@ -95,7 +132,7 @@ it('says beside each version how much it changed, once the others are read', asy
 
 it('leaves unknown what a version that could not be read changed, and reads it again when asked', async () => {
     versions({ 1: 'a', 2: bad('failed', 'no answer'), 3: 'c', 4: 'd' });
-    await show();
+    await showVersions();
     expect(row(4)).toHaveTextContent('+1−1');
     expect(row(3)).toHaveTextContent('Unknown');
     expect(row(2)).toHaveTextContent('Unknown');
@@ -111,14 +148,15 @@ it('leaves unknown what a version that could not be read changed, and reads it a
     expect(row(3)).toHaveTextContent('+1−1');
 });
 
-it('shows a version alone without a list or a way to compare it', async () => {
+it('keeps the versions out of sight until they are asked for, and a version alone has nothing to compare', async () => {
     versions({ 1: 'a' });
     await show();
     expect(screen.queryByTestId('library-versions')).toBeNull();
+    expect(screen.getByTestId('library-show-versions')).toHaveTextContent('Versions 1');
+    await click('library-show-versions');
+    expect(screen.getByTestId('library-versions')).toBeInTheDocument();
     expect(screen.queryByTestId('library-look-content')).toBeNull();
-    expect(screen.getByTestId('library-content')).toHaveTextContent('First saved');
-    // in the order of any other version: when, how
-    expect(screen.getByTestId('library-content')).toHaveTextContent(/^v1.*First saved/);
+    expect(row(1)).toHaveTextContent('First saved');
 });
 
 it('names the panels a dashboard version changed, and shows only those', async () => {
@@ -126,7 +164,8 @@ it('names the panels a dashboard version changed, and shows only those', async (
         JSON.stringify({ type: 'dsh', dashboard: { variables: [], timeRange: { start: '', end: '', refresh: 'Off' }, title: 'D', panels: aNames.map((title, x) => ({ id: title, title, x, y: 0, w: 1, h: 7 })) } });
     versions({ 1: dsh('Oven'), 2: dsh('Oven', 'Press') });
     mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(2, dsh('Oven', 'Press')), kind: 'dsh' }));
-    await show();
+    await showVersions();
+    await click('library-look-content');
     expect(screen.getAllByTestId('panel').map((aPanel) => aPanel.textContent)).toEqual(['Oven', 'Press']);
     expect(row(2)).toHaveTextContent('Pressadded');
     await click('library-look-changes');
@@ -143,7 +182,7 @@ it('tells where the panels stood and stand, and how a changed one was set and is
     const sNew = board({ id: 'p9', title: 'Oven', x: 0, type: 'Bar' }, { title: 'Press', x: 18, w: 9 }, { title: 'Pump', x: 18, y: 8 });
     versions({ 1: sOld, 2: sNew });
     mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(2, sNew), kind: 'dsh' }));
-    await show();
+    await showVersions();
     expect(row(2)).toHaveTextContent('Ovenchanged +2');
     expect(row(2)).toHaveAccessibleName(/Oven changed \(Chart type\), Press resized, Pump moved$/);
     await click('library-look-changes');
@@ -163,7 +202,7 @@ it('tells where the panels stood and stand, and how a changed one was set and is
 });
 
 it('gives the focus back to the page when a refused restore is closed without a look', async () => {
-    await show();
+    await showVersions();
     await click('library-version-1');
     mock(restoreWorkspaceDoc).mockResolvedValue(bad('conflict'));
     mock(getWorkspaceDoc).mockResolvedValue(good(view(3)));
@@ -183,7 +222,7 @@ it('stays on the first document when another comes before it', async () => {
 });
 
 it('reads the document again with the list, after it could not be read', async () => {
-    await show();
+    await showVersions();
     mock(listWorkspaceDocs).mockImplementation(async () => listed([doc(3)]));
     mock(getWorkspaceDoc).mockResolvedValue(bad('failed'));
     await click('library-refresh');
@@ -198,7 +237,7 @@ it('reads the document again with the list, after it could not be read', async (
 
 it('restores an older version as a new one', async () => {
     mock(restoreWorkspaceDoc).mockResolvedValue(good(view(3, 'SELECT 1;')));
-    await show();
+    await showVersions();
     await click('library-version-1');
     await click('library-restore');
     expect(restoreWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 2 }), 1);
@@ -218,7 +257,7 @@ it('reads a document again when it is picked back before the other one came', as
 
 it('says a newer version was saved, and leaves the version on screen until asked', async () => {
     mock(restoreWorkspaceDoc).mockResolvedValue(bad('conflict'));
-    await show();
+    await showVersions();
     await click('library-version-1');
     mock(getWorkspaceDoc).mockResolvedValue(good(view(3)));
     await click('library-restore');
@@ -255,7 +294,7 @@ it('says a document deleted elsewhere is gone, once the list is read again', asy
 
 it('locks the restore of a version it could not read, and reads it again', async () => {
     mock(getWorkspaceDocContent).mockResolvedValue(bad('failed'));
-    await show();
+    await showVersions();
     await click('library-version-1');
     expect(screen.getByText('Could not load v1')).toBeInTheDocument();
     expect(screen.getByTestId('library-restore')).toBeDisabled();
@@ -330,7 +369,7 @@ it.each([
     two();
     let answer!: (aValue: unknown) => void;
     mock(restoreWorkspaceDoc).mockReturnValue(new Promise((aResolve) => (answer = aResolve)));
-    await show();
+    await showVersions();
     await click('library-version-1');
     await click('library-restore');
     await click('library-item-d2');
@@ -375,7 +414,7 @@ it('reformats dates without reloading the document or changing the selected vers
     latest.changes[1].at = old;
     mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(2), updated: now }]));
     mock(getWorkspaceDoc).mockResolvedValue(good(latest));
-    await show();
+    await showVersions();
     await click('library-version-1');
     const selected = screen.getByTestId('library-version-1');
     const shown = screen.getByTestId('library-content');
@@ -642,5 +681,178 @@ describe("a document's tab", () => {
         expect(screen.getByTestId('document-band')).toHaveTextContent('This document was deleted.');
         await click('document-band-add');
         expect(screen.getByTestId('library-add-confirm')).toHaveTextContent('Add');
+    });
+});
+
+describe('a text changed where it is shown', () => {
+    const type = (aText: string) => fireEvent.change(screen.getByTestId('editor'), { target: { value: aText } });
+
+    it('is saved as the next version; one put back as it was has nothing to save', async () => {
+        mock(saveWorkspaceDoc).mockResolvedValue(good(view(3, 'SELECT 9;')));
+        await show();
+        expect(screen.getByTestId('library-save')).toBeDisabled();
+        type('SELECT 9;');
+        expect(screen.getByTestId('library-unsaved')).toBeInTheDocument();
+        // a tab would open what is saved
+        expect(screen.getByTestId('library-open')).toBeDisabled();
+        type('SELECT 2;');
+        expect(screen.queryByTestId('library-unsaved')).toBeNull();
+        type('SELECT 9;');
+        await click('library-save');
+        expect(saveWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 2, name: 'daily.sql' }), 'SELECT 9;');
+        expect(screen.queryByTestId('library-unsaved')).toBeNull();
+        expect(screen.getByTestId('library-show-versions')).toHaveTextContent('Versions 3');
+        expect(code()).toBe('SELECT 9;');
+    });
+
+    it('keeps what was typed while the save was on its way', async () => {
+        let answer!: (aValue: unknown) => void;
+        mock(saveWorkspaceDoc).mockReturnValueOnce(new Promise((aResolve) => (answer = aResolve))).mockResolvedValue(good(view(4, 'SELECT 10;')));
+        await show();
+        type('SELECT 9;');
+        await click('library-save');
+        type('SELECT 10;');
+        await act(async () => answer(good(view(3, 'SELECT 9;'))));
+        expect(code()).toBe('SELECT 10;');
+        await click('library-save');
+        expect(saveWorkspaceDoc).toHaveBeenLastCalledWith(expect.objectContaining({ version: 3 }), 'SELECT 10;');
+    });
+
+    it('stays while another document, or an older version, is looked at', async () => {
+        two();
+        await show();
+        type('SELECT 9;');
+        await click('library-item-d2');
+        expect(code()).toBe('B');
+        await click('library-item-d1');
+        expect(code()).toBe('SELECT 9;');
+        await click('library-show-versions');
+        await click('library-version-1');
+        expect(screen.queryByTestId('editor')).toBeNull();
+        expect(screen.getByTestId('library-old')).toHaveTextContent('Your unsaved changes are kept.');
+        expect(screen.getByTestId('library-restore')).toBeDisabled();
+        expect(screen.getByTestId('library-save')).toBeDisabled();
+        await click('library-to-latest');
+        expect(code()).toBe('SELECT 9;');
+    });
+
+    it('is discarded when asked', async () => {
+        await show();
+        type('SELECT 9;');
+        await click('library-discard');
+        expect(code()).toBe('SELECT 2;');
+        expect(screen.getByTestId('library-save')).toBeDisabled();
+    });
+
+    it('asks before it is saved over a version it has not seen', async () => {
+        mock(saveWorkspaceDoc).mockResolvedValueOnce(bad('conflict')).mockResolvedValue(good(view(4, 'SELECT 9;')));
+        await show();
+        type('SELECT 9;');
+        mock(getWorkspaceDoc).mockResolvedValue(good(view(3)));
+        await click('library-save');
+        expect(screen.getByTestId('library-newer-modal')).toHaveTextContent('v3 was saved while you were editing v2.');
+        expect(code()).toBe('SELECT 9;');
+        await click('library-newer-save');
+        expect(saveWorkspaceDoc).toHaveBeenLastCalledWith(expect.objectContaining({ version: 3 }), 'SELECT 9;');
+        expect(screen.queryByTestId('library-newer-modal')).toBeNull();
+        expect(screen.queryByTestId('library-unsaved')).toBeNull();
+    });
+
+    it('is given up for the newer version', async () => {
+        mock(saveWorkspaceDoc).mockResolvedValue(bad('conflict'));
+        await show();
+        type('SELECT 9;');
+        mock(getWorkspaceDoc).mockResolvedValue(good(view(3)));
+        await click('library-save');
+        await click('library-newer-open');
+        expect(code()).toBe('SELECT 3;');
+        expect(screen.queryByTestId('library-newer-modal')).toBeNull();
+    });
+
+    it('is not saved past what a document holds', async () => {
+        const { bytesOf } = jest.requireMock('@/api/repository/workspaceDocs');
+        mock(bytesOf).mockImplementation((aText: string) => aText.length);
+        await show();
+        type('x'.repeat(460 * 1024));
+        expect(screen.getByTestId('library-size')).toHaveTextContent('460 KB of 512 KB used.');
+        expect(screen.getByTestId('library-save')).toBeEnabled();
+        type('x'.repeat(513 * 1024));
+        expect(screen.getByRole('alert')).toHaveTextContent('This cannot be saved: it is 513 KB');
+        expect(screen.getByTestId('library-save')).toBeDisabled();
+    });
+
+    it('is a table when it is a CSV, and only the field that was changed is', async () => {
+        const csv = { name: 'limits.csv', kind: 'csv' };
+        mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(2), ...csv }]));
+        mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(2, 'tag,limit\n"a","1"\nb,2\n'), ...csv }));
+        mock(saveWorkspaceDoc).mockResolvedValue(good({ ...view(3, ''), ...csv }));
+        await show();
+        const field = screen.getByRole('textbox', { name: 'Row 2, limit' });
+        fireEvent.change(field, { target: { value: '3,5' } });
+        fireEvent.blur(field);
+        await click('library-save');
+        expect(mock(saveWorkspaceDoc).mock.calls[0][1]).toBe('tag,limit\n"a","1"\nb,"3,5"\n');
+    });
+});
+
+describe('a document run where it is shown', () => {
+    const statement = (text: string, line: number) => ({ text, beginLine: line, endLine: line, isComment: false, stmtType: 'select', env: {} });
+    const table = (aRows: unknown[][]) => ({ status: 200, data: { success: true, elapse: '1.5ms', data: { columns: ['N'], types: ['int32'], rows: aRows } } });
+    const refused = { status: 200, data: { success: false, reason: 'no such table' } };
+    const STAGE = { stage: 'SYS.OUTS', name: 'OUTS', canRead: true, canWrite: true, comment: '', folder: '/out' };
+    beforeEach(() => mock(postSplitter).mockResolvedValue({ success: true, data: { statements: [statement('SELECT 1', 1), statement('SELECT 2', 2)] } }));
+    const grid = () => screen.getByTestId('grid').textContent;
+
+    it('shows what its statement answered, and stops at the first that fails', async () => {
+        mock(getTqlChart).mockResolvedValue(table([[7]]));
+        await show();
+        expect(screen.getByTestId('library-result')).toHaveTextContent('Not run yet');
+        await click('library-run');
+        expect(getTqlChart).toHaveBeenCalledTimes(1);
+        expect(grid()).toBe('N|7');
+        expect(screen.getByTestId('library-result')).toHaveTextContent('1 row');
+        mock(getTqlChart).mockReset().mockResolvedValueOnce(table([[8]])).mockResolvedValue(refused);
+        await click('library-run-all');
+        expect(screen.getByTestId('library-result')).toHaveTextContent('Result 2 failed');
+        expect(screen.getByTestId('library-result')).toHaveTextContent('no such table');
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Result 1' })));
+        expect(grid()).toBe('N|8');
+    });
+
+    it('keeps its result while another document is looked at', async () => {
+        two();
+        mock(getTqlChart).mockResolvedValue(table([[7]]));
+        await show();
+        await click('library-run');
+        await click('library-item-d2');
+        expect(screen.getByTestId('library-result')).toHaveTextContent('Not run yet');
+        await click('library-item-d1');
+        expect(grid()).toBe('N|7');
+    });
+
+    it('is stopped, and what comes after is not shown', async () => {
+        let answer!: (aValue: unknown) => void;
+        mock(getTqlChart).mockReturnValue(new Promise((aResolve) => (answer = aResolve)));
+        await show();
+        await click('library-run');
+        await click('library-stop');
+        await act(async () => answer(table([[7]])));
+        expect(screen.queryByTestId('grid')).toBeNull();
+        expect(screen.getByTestId('library-result')).toHaveTextContent('Stopped');
+    });
+
+    it('has its result saved in a stage, whole, by the server', async () => {
+        mock(getTqlChart).mockResolvedValue(table([[7]]));
+        mock(listStages).mockResolvedValue(good([{ ...STAGE, stage: 'SYS.IN', name: 'IN', canWrite: false }, STAGE]));
+        mock(exportToStage).mockResolvedValueOnce({ ok: false, cause: 'taken' }).mockResolvedValue({ ok: true, size: 10 });
+        await show();
+        await click('library-run');
+        await click('library-save-result');
+        fireEvent.change(screen.getByTestId('library-export-name'), { target: { value: 'daily' } });
+        await click('library-export-confirm');
+        expect(exportToStage).toHaveBeenCalledWith(expect.objectContaining({ text: 'SELECT 1' }), expect.objectContaining({ stage: STAGE, path: 'daily.parquet' }));
+        expect(screen.getByText('A file of this name is already here.')).toBeInTheDocument();
+        await click('library-export-confirm');
+        expect(screen.queryByTestId('library-export-modal')).toBeNull();
     });
 });

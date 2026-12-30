@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
 import RESULT from './result';
+import { formatElapse, runOutcome } from './runOutcome';
 import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
 import CHART, { type ChartRun } from '@/components/chart';
 import { DocumentVersion } from '@/components/screens/library/DocumentTab';
@@ -26,32 +27,6 @@ import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { isKnownDatabase, TargetDatabaseChip } from '@/components/database/targetDatabase';
 import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
 import { touchRecentDatabase } from '@/utils/targetDatabaseStore';
-
-/**
- * `4.100208ms` from the TQL sink, as `4.1 ms` for the result footer. An unfamiliar shape is passed
- * through untouched rather than dropped — a number we cannot parse is still information.
- */
-const formatElapse = (aElapse: unknown): string => {
-    const sText = String(aElapse ?? '').trim();
-    const sMatch = /^([0-9]*\.?[0-9]+)\s*([a-zµ]+)$/i.exec(sText);
-    if (!sMatch) return sText;
-    return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
-};
-
-/** What the server answered, for the query history (#1610). `INSERT`, `CREATE` … answer one MESSAGE cell, which is not a result set. */
-const runOutcome = (aSql: string, aResult: any) => {
-    if (!aResult?.data?.success) return { status: 'failed' as const, error: getChartRequestFailureDetails(aResult)?.reason ?? 'Request failed.' };
-    const sData = aResult.data.data;
-    const sIsMessage = sData?.columns?.length === 1 && sData.columns[0] === 'MESSAGE' && !/^\s*(select|with)\b/i.test(aSql);
-    const sRows: number | undefined = sIsMessage ? undefined : sData?.rows?.length;
-    const sResponse = aResult.request?.response;
-    return {
-        status: 'completed' as const,
-        rows: sRows,
-        partial: sRows !== undefined && sRows >= SQL_EDITOR_PAGE_SIZE,
-        bytes: typeof sResponse === 'string' ? new TextEncoder().encode(sResponse).length : undefined,
-    };
-};
 
 /** The press of Run: when, and how long cutting the script into statements took. */
 interface SplitTime {

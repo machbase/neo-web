@@ -19,7 +19,8 @@ const TABLE_NAME = '_NEO_WORKSPACE';
 const table = () => ownTable(TABLE_NAME);
 /** Versions kept of each document. */
 const KEPT_VERSIONS = 24;
-const MAX_CONTENT_BYTES = 512 * 1024;
+/** What a document can hold: the limit is ours, not the table's. */
+export const MAX_CONTENT_BYTES = 512 * 1024;
 /** What NAME holds: a longer one would be cut without a word, its ending first. */
 const MAX_NAME_BYTES = 255;
 
@@ -222,7 +223,8 @@ export const getWorkspaceDocContent = (aId: string, aRevision: number) =>
         return sContent === undefined ? VERSION_EXPIRED : { ok: true, data: sContent };
     });
 
-const bytesOf = (aText: string) => new Blob([aText]).size;
+/** Counted as the table does: a Korean letter is three. */
+export const bytesOf = (aText: string) => new Blob([aText]).size;
 const isTooLarge = (aContent: string) => bytesOf(aContent) > MAX_CONTENT_BYTES;
 const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', code: 'too-large', reason: 'The document is larger than 512 KiB.' };
 /** Counted in bytes, as the table does: a Korean letter is three. */

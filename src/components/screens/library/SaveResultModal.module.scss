@@ -1,0 +1,172 @@
+@use '@/design-system/tokens' as t;
+
+// Where a result goes, and as what (#1610), as the mockup's (we.css .m-wexp).
+
+.field {
+    display: grid;
+    gap: 6px;
+
+    > span {
+        color: t.$text-secondary;
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    > small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+    }
+}
+
+@mixin choice {
+    color: t.$text-secondary;
+    font: inherit;
+    font-size: 13px;
+    background: none;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: t.$soft-hover-bg;
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.45;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+    }
+
+    &:is([aria-pressed='true'], [aria-checked='true']) {
+        color: t.$text-primary;
+        font-weight: 500;
+        border-color: t.$accent-main;
+    }
+}
+
+.places {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+
+    button {
+        @include choice;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 9px 12px;
+        text-align: left;
+    }
+
+    svg {
+        flex: none;
+        color: t.$text-tertiary;
+    }
+
+    [aria-pressed='true'] svg {
+        color: t.$accent-text;
+    }
+
+    b {
+        display: block;
+        color: t.$text-primary;
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    small {
+        display: block;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+}
+
+.formats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+
+    button {
+        @include choice;
+        height: 32px;
+        padding: 0 4px;
+    }
+}
+
+.pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+}
+
+.name {
+    position: relative;
+
+    i {
+        position: absolute;
+        top: 20px;
+        right: 12px;
+        color: t.$text-tertiary;
+        font-size: 13px;
+        font-style: normal;
+        line-height: 30px;
+        pointer-events: none;
+    }
+
+    input {
+        padding-right: 76px;
+    }
+}
+
+.refused {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+
+    > :first-child {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+.note.note {
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.sql {
+    summary {
+        width: fit-content;
+        color: t.$accent-text;
+        font-size: 12.5px;
+        cursor: pointer;
+    }
+
+    > div {
+        max-height: 180px;
+        margin-top: 8px;
+        padding: 8px 0;
+        overflow: auto;
+        border: 1px solid t.$border-color-default;
+        border-radius: t.rounded(6px);
+    }
+}
+
+@media (max-width: 520px) {
+    .places,
+    .pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .formats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

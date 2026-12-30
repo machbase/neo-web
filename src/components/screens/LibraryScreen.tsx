@@ -1,36 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuCopy, LuPencil, LuPlus, LuRefreshCw, LuTextCursorInput, LuTrash2, LuUndo2 } from 'react-icons/lu';
+import { LuCopy, LuExternalLink, LuHistory, LuPencil, LuPlus, LuRefreshCw, LuSave, LuTextCursorInput, LuTrash2, LuUndo2 } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
-import { deleteWorkspaceDoc, getWorkspaceDoc, restoreWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
+import { bytesOf, deleteWorkspaceDoc, getWorkspaceDoc, MAX_CONTENT_BYTES, restoreWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
 import { Button, Screen, Toast } from '@/design-system/components';
+import { useActiveTabKind } from '@/features/tabs/runtime';
+import useSaveCommand from '@/hooks/useSaveCommand';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { gLibraryAsk } from '@/recoil/library';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
 import { AddDocumentModal, useOpenSqlEditor } from './library/AddDocumentModal';
-import { ConflictModal, DeleteModal, type Conflict } from './library/DocumentDialogs';
+import { ConflictModal, DeleteModal, NewerModal, type Conflict } from './library/DocumentDialogs';
+import { DocumentEditor } from './library/DocumentEditor';
 import { isParted } from './library/documentParts';
 import { DocumentPreview } from './library/DocumentPreview';
+import { changeDraft, dropDraft, useDraft } from './library/drafts';
 import { renameDocument } from './library/recentDocument';
+import { exportName, SaveResultModal, type ExportSource } from './library/SaveResultModal';
+import { useDocRuns } from './library/useDocRuns';
 import { useDocument } from './library/useDocument';
 import { useLibrary, usePutRow } from './library/useLibrary';
 import { useOpenDocument } from './library/useOpenDocument';
 import { useRename } from './library/useRename';
+import { useSaveDraft } from './library/useSaveDraft';
 import { workspaceFailureText } from './library/workspaceFailure';
 import { VersionChanges } from './library/VersionChanges';
-import { type VersionChange, compareVersions, describeChange, describeDiff, versionBefore, versionChanges } from './library/compareVersions';
+import { type VersionChange, compareVersions, describeDiff, versionBefore, versionChanges } from './library/compareVersions';
 import { actionNote, VersionList } from './library/VersionList';
 import { MoveDocumentModal } from './library/WorkspaceDialogs';
 import { Waiting } from './shared/Waiting';
 import styles from './library/Library.module.scss';
+import editor from './library/DocumentEditor.module.scss';
 
-// My workspace (#1610): the document picked in the side panel (side/Library) — the version on screen over the whole
-// width, its versions in a list on the right. Drawn as the mockup (neo-web-1610-시안소스/v3, lib0.js), without
-// sharing: a document is its account's alone. Restoring makes a new version; it and Delete name the version they were
-// asked for on, and a newer one stops them.
+// My workspace (#1610): the document picked in the side panel (side/Library), over the whole width; its versions come in
+// a list on the right when they are asked for. A text is changed, run and saved where it is shown (library/DocumentEditor);
+// a dashboard, a tag analysis, a worksheet and an analysis are drawn here and changed in their editors. Drawn as the mockup
+// (neo-web-1610-시안소스/v3, lib0.js, and 작업공간-편집, we.js), without sharing: a document is its account's alone.
+// Saving, restoring and renaming make a new version; they and Delete name the version they were asked for on, and a newer
+// one stops them.
 
 /** How a version is looked at: what it holds, what it changed from the one before it, what the latest has changed since. */
 type Look = 'content' | 'changes' | 'latest';
@@ -42,6 +52,10 @@ const LOOKS: readonly (readonly [Look, string])[] = [
 ];
 /** The button that reads again what could not be read. */
 const RETRY = { size: 'sm', className: styles.action, icon: <LuRefreshCw size={15} /> } as const;
+
+/** From here on it is said how large a document is: what is over the limit cannot be saved. */
+const NEAR_BYTES = 450 * 1024;
+const kilobytes = (aBytes: number) => Math.ceil(aBytes / 1024);
 
 /** Puts the focus back on the screen's title, once what had it is gone. One that has moved on by then stays. */
 const focusTitle = () =>
@@ -64,9 +78,14 @@ export const LibraryScreen = () => {
     const putRow = usePutRow();
     const openDocument = useOpenDocument();
     const openSqlEditor = useOpenSqlEditor();
-    const [sDialog, setDialog] = useState<{ kind: 'add' } | { kind: 'delete' | 'move'; id: string }>();
+    const [sDialog, setDialog] = useState<{ kind: 'add' } | { kind: 'delete' | 'move'; id: string } | { kind: 'export'; id: string; source: ExportSource }>();
     const [sConflict, setConflict] = useState<Conflict>();
     const [sLook, setLook] = useState<{ id: string; look: Look }>({ id: '', look: 'content' });
+    const [sHasVersions, setHasVersions] = useState(false);
+    const [sSizes, setSizes] = useState<(string | number)[]>(['42%', '58%']);
+    const { runs, ...runner } = useDocRuns();
+    const sDraft = useDraft(currentId);
+    const sIsActive = useActiveTabKind() === 'library';
     // the documents a version is being made of: a ref, for what is pressed in a notification of an earlier render
     const sWorking = useRef(new Set<string>());
     const [, redraw] = useState(0);
@@ -142,6 +161,27 @@ export const LibraryScreen = () => {
         onBusy: setBusy,
     });
 
+    const saving = useSaveDraft({
+        onSaved: (aDoc) => {
+            doc.accept(aDoc);
+            put(aDoc);
+        },
+        onUnread: () => void reload(),
+        follow: async (aId) => {
+            const sResult = await follow(aId, false);
+            return sResult?.ok ? sResult.data : undefined;
+        },
+    });
+    const sText = sDraft?.text ?? latest ?? '';
+    // counted only when it may matter: a letter is three bytes at the most
+    const sBytes = sText.length * 3 < NEAR_BYTES ? 0 : bytesOf(sText);
+    const sIsOver = sBytes > MAX_CONTENT_BYTES;
+    const sIsSaving = saving.isSaving(currentId);
+    const sCanSave = !!view && !!sDraft && !sIsOver && !sIsOld && !sBusy && !sIsSaving && !isParted(sKind);
+    useSaveCommand(() => {
+        if (sIsActive && sCanSave && !sDialog && !sConflict && !saving.newer && !rename.field) void saving.save(view);
+    });
+
     // asked for in the side panel, which has just picked the document
     const [sAsk, setAsk] = useRecoilState(gLibraryAsk);
     useEffect(() => {
@@ -149,6 +189,11 @@ export const LibraryScreen = () => {
         setAsk(undefined);
         setDialog({ kind: 'delete', id: sAsk.id });
     }, [sAsk, setAsk, view?.id]);
+
+    const copy = (aText: string) => {
+        ClipboardCopy(aText);
+        showTranslatedToast(Toast.success, (t) => t('workspace.library.copy.success'));
+    };
 
     const header = (aTitle: string) => <Screen.Header title={aTitle} />;
     const page = (aHeader: React.ReactNode, aBody: React.ReactNode) => (
@@ -199,17 +244,25 @@ export const LibraryScreen = () => {
                 variant="empty"
                 title={t('workspace.library.missing.title')}
                 actions={
-                    <Button
-                        size="sm"
-                        className={styles.action}
-                        onClick={() => {
-                            pick('');
-                            void reload();
-                            requestSidePanel('LIBRARY');
-                        }}
-                    >
-                        {t('workspace.library.choose.label')}
-                    </Button>
+                    <>
+                        <Button
+                            size="sm"
+                            className={styles.action}
+                            onClick={() => {
+                                pick('');
+                                void reload();
+                                requestSidePanel('LIBRARY');
+                            }}
+                        >
+                            {t('workspace.library.choose.label')}
+                        </Button>
+                        {/* what was not saved has nowhere else to go */}
+                        {sDraft ? (
+                            <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} icon={<LuCopy size={15} />} onClick={() => copy(sDraft.text)} data-testid="library-copy-draft">
+                                {t('workspace.library.unsaved.copy.label')}
+                            </Button>
+                        ) : null}
+                    </>
                 }
             >
                 {t('workspace.library.missing.body')}
@@ -260,23 +313,68 @@ export const LibraryScreen = () => {
         setDialog(undefined);
         if (doc.isCurrent(aDoc.id)) pick('');
         drop(aDoc.id);
+        dropDraft(aDoc.id);
         focusTitle();
         showTranslatedToast(Toast.success, (t) => t('workspace.library.delete.success', { name: aDoc.name }), { id: 'library-delete' });
     };
 
-    const sRename = <Button variant="ghost" size="icon" className={styles.tool} icon={<LuTextCursorInput size={16} />} isToolTip toolTipContent={t('explorer.rename.label')} disabled={!view || sBusy} onClick={rename.begin} data-testid="library-rename" />;
+    const sIsText = !isParted(sKind);
+    const toggleVersions = () => {
+        // the list is opened to see what changed; without it the document itself is there
+        if (view) {
+            if (sHasVersions) doc.select(view.version);
+            look(sHasVersions ? 'content' : 'changes');
+        }
+        setHasVersions(!sHasVersions);
+    };
+    /** A version is picked to see what it changed, unless it is being compared with the latest. */
+    const pickVersion = (aRevision: number) => {
+        doc.select(aRevision);
+        if (sLookNow !== 'latest') look('changes');
+    };
+    const goToLatest = () => {
+        if (view) doc.select(view.version);
+        look('content');
+    };
+    const discard = () => {
+        if (!view || !sDraft) return;
+        dropDraft(view.id);
+        showTranslatedToast(Toast.info, (t) => t('workspace.library.discard.success'), {
+            id: 'library-discard',
+            duration: 8000,
+            action: { label: <LiveText render={(t) => t('workspace.library.discard.undo.label')} />, onClick: () => changeDraft({ ...view, version: sDraft.base }, sDraft.text) },
+        });
+    };
+
+    const sRename = <Button variant="ghost" size="icon" className={styles.tool} icon={<LuTextCursorInput size={16} />} isToolTip toolTipContent={t('explorer.rename.label')} disabled={!view || sBusy || sIsSaving} onClick={rename.begin} data-testid="library-rename" />;
+    const square = `${styles.action} ${styles.square}`;
+    const open = () => view && latest !== undefined && openDocument(view, view.version, latest);
     const sActions = (
         <>
-            <Button variant="ghost" size="icon" className={`${styles.action} ${styles.square}`} icon={<LuTrash2 size={16} />} isToolTip toolTipContent={t('workspace.library.delete.title')} disabled={!view} onClick={() => view && setDialog({ kind: 'delete', id: view.id })} data-testid="library-delete" />
-            <Button size="sm" className={styles.action} icon={<LuPencil size={15} />} disabled={!view || latest === undefined} onClick={() => view && latest !== undefined && openDocument(view, view.version, latest)} data-testid="library-open">
-                {t('text-editor.edit.label')}
+            <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined} ${sHasVersions ? styles.pressed : ''}`} icon={<LuHistory size={15} />} aria-pressed={sHasVersions} disabled={!view} onClick={toggleVersions} data-testid="library-show-versions">
+                {t('workspace.library.versions.count.label', { number: view?.changes.length ?? '' })}
             </Button>
+            {sIsText ? (
+                <>
+                    <Button variant="ghost" size="icon" className={square} icon={<LuExternalLink size={16} />} isToolTip toolTipContent={t(sDraft ? 'workspace.library.open-tab.unsaved.tooltip' : 'workspace.library.open-tab.tooltip')} disabled={!view || latest === undefined || !!sDraft} onClick={open} data-testid="library-open" />
+                    <Button variant="ghost" size="icon" className={square} icon={<LuUndo2 size={16} />} isToolTip toolTipContent={t('workspace.library.discard.tooltip')} disabled={!sDraft || sIsSaving} onClick={discard} data-testid="library-discard" />
+                </>
+            ) : null}
+            <Button variant="ghost" size="icon" className={square} icon={<LuTrash2 size={16} />} isToolTip toolTipContent={t('workspace.library.delete.title')} disabled={!view} onClick={() => view && setDialog({ kind: 'delete', id: view.id })} data-testid="library-delete" />
+            {sIsText ? (
+                <Button size="sm" className={styles.action} icon={<LuSave size={15} />} loading={sIsSaving} disabled={!sCanSave} onClick={() => view && void saving.save(view)} data-testid="library-save">
+                    {t('save-dialog.save.label')}
+                </Button>
+            ) : (
+                <Button size="sm" className={styles.action} icon={<LuPencil size={15} />} disabled={!view || latest === undefined} onClick={open} data-testid="library-open">
+                    {t('text-editor.edit.label')}
+                </Button>
+            )}
         </>
     );
 
     const sIsReady = content !== undefined;
-    const sIsText = !isParted(sKind);
-    const sHasList = !!view && view.changes.length > 1;
+    const sIsEdited = sIsText && !!view && latest !== undefined && !sIsOld && sLookNow === 'content';
 
     const body = () => {
         if (doc.failure)
@@ -314,8 +412,7 @@ export const LibraryScreen = () => {
         return <DocumentPreview kind={sKind} content={content} />;
     };
 
-    // a version alone has no list to say how it was made
-    const sNotes = !sChange ? [] : [shortTime(sChange.at), actionNote(sChange, t) || (sHasList ? '' : describeChange(sAmounts.get(revision) ?? { state: 'pending' }, t))];
+    const sNotes = !sChange ? [] : [shortTime(sChange.at), actionNote(sChange, t)];
 
     // the list tells where it is: the view may be from before it was moved
     const sWorkspace = workspaceNameOf(currentId);
@@ -337,6 +434,7 @@ export const LibraryScreen = () => {
                 </span>
             )}
             {sVersion ? `${sPlace ? '\u00a0· ' : ''}${t('workspace.library.latest.label', { version: sVersion })}` : ''}
+            {sDraft ? <b data-testid="library-unsaved">{`\u00a0· ${t('workspace.library.unsaved.label')}`}</b> : null}
         </span>
     );
 
@@ -344,6 +442,7 @@ export const LibraryScreen = () => {
         <Screen.Header title={sName} titleField={rename.field} titleAction={sRename} meta={rename.field ? rename.note : sMeta} actions={sActions} />,
         <div className={styles.document}>
             <section className={styles.main} aria-label={t('workspace.library.content.title')} data-testid="library-content">
+                {sHasVersions ? (
                 <div className={styles.head}>
                     <p>
                         <b>{revision ? `v${revision}` : ' '}</b>
@@ -362,7 +461,7 @@ export const LibraryScreen = () => {
                                     ))}
                                 </div>
                             ) : null}
-                            {sIsText && content ? (
+                            {sIsText && (sIsEdited ? sText : content) ? (
                                 <Button
                                     variant="ghost"
                                     size="icon"
@@ -371,28 +470,73 @@ export const LibraryScreen = () => {
                                     isToolTip
                                     toolTipContent={t('workspace.library.copy.tooltip')}
                                     aria-label={t('workspace.library.copy.tooltip')}
-                                    onClick={() => {
-                                        ClipboardCopy(content);
-                                        showTranslatedToast(Toast.success, (t) => t('workspace.library.copy.success'));
-                                    }}
+                                    onClick={() => copy(sIsEdited ? sText : (content ?? ''))}
                                     data-testid="library-copy"
                                 />
                             ) : null}
                             {sIsOld ? (
-                                <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} icon={<LuUndo2 size={15} />} loading={sBusy} disabled={!sIsReady} onClick={() => void handleRestore(view, revision)} data-testid="library-restore">
+                                <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} icon={<LuUndo2 size={15} />} loading={sBusy} disabled={!sIsReady || !!sDraft || sIsSaving} title={sDraft ? t('workspace.library.restore.unsaved.tooltip') : undefined} onClick={() => void handleRestore(view, revision)} data-testid="library-restore">
                                     {t('workspace.library.restore.label', { version: revision })}
                                 </Button>
                             ) : null}
                         </div>
                     ) : null}
                 </div>
-                <div key={`${currentId}-${revision}-${sLookNow}`} className={`${styles.content} ${sIsText || (sKind === 'wrk' && sLookNow !== 'content') ? styles.lines : ''}`}>
-                    {body()}
-                </div>
+                ) : null}
+                {sIsOld && sIsText ? (
+                    <div className={editor.band} data-testid="library-old">
+                        <span>
+                            <b>{t('workspace.library.old.title', { version: revision })}</b> {t(sDraft ? 'workspace.library.old.unsaved.body' : 'workspace.library.old.body')}
+                        </span>
+                        <button type="button" onClick={goToLatest} data-testid="library-to-latest">
+                            {t('workspace.library.old.back.label', { version: view?.version })}
+                        </button>
+                    </div>
+                ) : null}
+                {sIsEdited && sDraft && sDraft.base !== view.version ? (
+                    <p className={editor.band} data-testid="library-newer-band">
+                        <span>
+                            <b>{t('workspace.library.tab.newer.title', { version: view.version })}</b> {t('workspace.library.tab.newer-edited.body', { version: sDraft.base })}
+                        </span>
+                    </p>
+                ) : null}
+                {sIsEdited && sBytes >= NEAR_BYTES ? (
+                    <p className={editor.band} data-how={sIsOver ? 'over' : undefined} role={sIsOver ? 'alert' : 'status'} data-testid="library-size">
+                        {t(sIsOver ? 'workspace.library.size.over.body' : 'workspace.library.size.near.body', { size: kilobytes(sBytes), most: kilobytes(MAX_CONTENT_BYTES) })}
+                    </p>
+                ) : null}
+                {sIsEdited ? (
+                    <DocumentEditor
+                        key={currentId}
+                        view={view}
+                        text={sText}
+                        onChange={(aText) => changeDraft({ id: view.id, version: view.version, content: latest }, aText)}
+                        run={runs[currentId]}
+                        runs={runner}
+                        onExport={(aSource) => setDialog({ kind: 'export', id: view.id, source: { ...aSource, name: exportName(view.name) } })}
+                        sizes={sSizes}
+                        onSizes={setSizes}
+                    />
+                ) : (
+                    <div key={`${currentId}-${revision}-${sLookNow}`} className={`${styles.content} ${sIsText || (sKind === 'wrk' && sLookNow !== 'content') ? styles.lines : ''}`}>
+                        {body()}
+                    </div>
+                )}
             </section>
-            {sHasList ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={doc.select} /> : null}
+            {sHasVersions && view ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={pickVersion} /> : null}
             {view && sDialog?.kind === 'delete' && sDialog.id === view.id ? <DeleteModal pDoc={view} pOnDelete={() => handleDelete(view)} pOnClose={() => setDialog(undefined)} /> : null}
             {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveDocumentModal doc={sSummary} onClose={() => setDialog(undefined)} /> : null}
+            {sDialog?.kind === 'export' && sDialog.id === currentId ? <SaveResultModal source={sDialog.source} onClose={() => setDialog(undefined)} /> : null}
+            {view && saving.newer?.id === view.id ? (
+                <NewerModal
+                    base={saving.newer.base}
+                    latest={saving.newer.latest}
+                    isSaving={sIsSaving}
+                    onSave={() => void saving.save(view, saving.newer?.latest)}
+                    onOpen={() => saving.discard(view.id)}
+                    onClose={saving.closeNewer}
+                />
+            ) : null}
             {sConflict ? (
                 <ConflictModal
                     pConflict={sConflict}
@@ -402,8 +546,7 @@ export const LibraryScreen = () => {
                     }}
                     pOnShow={() => {
                         setConflict(undefined);
-                        look('content');
-                        if (view) doc.select(view.version);
+                        goToLatest();
                         focusTitle();
                     }}
                 />

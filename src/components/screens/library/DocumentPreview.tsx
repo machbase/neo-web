@@ -13,7 +13,7 @@ import styles from './Library.module.scss';
 export const CELL_LANGUAGES: Readonly<Record<string, string>> = { mrk: 'markdown', sql: 'sql', tql: 'tql', shell: 'go' };
 
 // the screen's text, on the screen's own background (the markdown's stylesheet is inside its shadow root)
-const MARKDOWN_CSS =
+export const MARKDOWN_CSS =
     '.markdown-body{padding:0;color:var(--neo-text-secondary, #c4c4c4);font-family:inherit;font-size:13px;line-height:20px;background:none}' +
     '.markdown-body :is(p,ul,ol,h1,h2,h3,h4){max-width:720px}' +
     '.markdown-body :is(h1,h2,h3,h4){color:var(--neo-text-primary, #f1f1f1);margin:16px 0 4px;padding:0;border:0;font-size:15px;font-weight:500;line-height:22px}' +

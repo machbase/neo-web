@@ -134,6 +134,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
+// what it opens is open
+.pressed.pressed:not(:disabled) {
+    color: t.$text-primary;
+    background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
+}
+
 .square.square {
     --ghost-hover-bg: #{$button-hover};
     width: 30px;
@@ -154,6 +160,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 .page > header > p:has(> .meta) {
     flex-shrink: 0;
     flex-basis: auto;
+}
+
+.meta b {
+    color: t.$warning-text;
+    font-weight: 400;
 }
 
 // the buttons go below; what is beside the name still cuts it short rather than going there too

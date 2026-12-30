@@ -44,6 +44,8 @@ import { getBaseJsonRollupValue, ROLLUP_EXT_TYPE_BY_COLUMN } from '@/utils/rollu
 export interface ResponseTimes {
     begun?: number;
     done?: number;
+    /** Told how much of it is here so far, in bytes: a caller may have had enough. */
+    onProgress?: (aBytes: number) => void;
 }
 
 /** `aTimes` is filled in as the response comes. */
@@ -55,10 +57,11 @@ const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal,
         signal,
         params: aParams,
         ...(aTimes && {
-            onDownloadProgress: ({ event }: AxiosProgressEvent) => {
+            onDownloadProgress: ({ event, loaded }: AxiosProgressEvent) => {
                 // a refused login is answered first, and the request is sent again
                 const sStatus = (event?.target as XMLHttpRequest | undefined)?.status ?? 0;
                 if (sStatus < 400) aTimes.begun ??= performance.now();
+                aTimes.onProgress?.(loaded);
             },
             // the first thing done with a whole response, before any of it is read; the text goes on as it is
             transformResponse: (aText: unknown) => {

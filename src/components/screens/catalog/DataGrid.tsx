@@ -18,6 +18,8 @@ export interface DataGridProps {
     selectedIndex?: number;
     /** Said under the head when no row is left. */
     empty?: string;
+    /** The last row came near: there may be more to read. */
+    onEndReached?: () => void;
 }
 
 type RowSelection = Pick<DataGridProps, 'onRowClick' | 'selectedIndex'>;
@@ -45,17 +47,17 @@ const SELECTABLE: TableComponents<unknown[], RowSelection> = {
 };
 
 /** The rows as they are (#1610), with each column's type under its name. */
-export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, selectedIndex, empty }: DataGridProps) => {
+export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, selectedIndex, empty, onEndReached }: DataGridProps) => {
     const { setScroller, hasMore } = useMoreBelow();
     const sNumeric = columns.map((_, i) => isNumericType(types[i]));
-    const sTypes = columns.map((aName) => schema.find(({ name }) => name === aName)?.type);
+    const sTypes = columns.map((aName, i) => (schema[i]?.name === aName ? schema[i] : schema.find(({ name }) => name === aName))?.type);
     const sHeads = JSON.stringify(columns.map((aName, i) => [aName, sTypes[i]]));
     const sWidths = useMemo(() => gridWidths(JSON.parse(sHeads), rows, 20), [sHeads, rows]);
     const head = () => (
         <tr style={gridShare(sWidths)}>
             <th className={styles.number}>#</th>
             {columns.map((aName, i) => (
-                <th key={aName} title={aName} className={sNumeric[i] ? styles.number : undefined} style={columnWidth(sWidths[i])}>
+                <th key={i} title={aName} className={sNumeric[i] ? styles.number : undefined} style={columnWidth(sWidths[i])}>
                     {aName}
                     <small>{sTypes[i]}</small>
                 </th>
@@ -79,6 +81,7 @@ export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, sel
             data={rows as unknown[][]}
             {...(onRowClick ? { components: SELECTABLE, context: { onRowClick, selectedIndex } } : {})}
             fixedItemHeight={28}
+            endReached={onEndReached}
             data-testid="catalog-grid"
             fixedHeaderContent={head}
             itemContent={(aIndex, aRow) => (
@@ -87,7 +90,7 @@ export const DataGrid = ({ columns, types, rows, titles, schema, onRowClick, sel
                     {aRow.map((aCell, i) => {
                         const sText = cellText(aCell);
                         return (
-                            <td key={columns[i]} className={sNumeric[i] ? styles.number : undefined} title={titles?.[aIndex]?.[i] ?? (sText.length > 33 ? sText : undefined)}>
+                            <td key={i} className={sNumeric[i] ? styles.number : undefined} title={titles?.[aIndex]?.[i] ?? (sText.length > 33 ? sText : undefined)}>
                                 {isEmptyCell(aCell) ? <span className={styles.quiet}>–</span> : sText}
                             </td>
                         );

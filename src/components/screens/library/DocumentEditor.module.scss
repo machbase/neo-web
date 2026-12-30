@@ -1,0 +1,347 @@
+@use '@/design-system/tokens' as t;
+
+// A document changed where it is shown (#1610), as the mockup's (neo-web-1610-시안소스/작업공간-편집, we.css): a line of
+// tools, the editor in a well, and what a run answered under it.
+$edge: 16px;
+
+.tools {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 2px $edge 10px;
+}
+
+.meta {
+    margin-left: auto;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.last.last {
+    margin-left: auto;
+}
+
+@mixin well {
+    background: t.$bg-well;
+    border-radius: t.rounded(10px);
+}
+
+// ---------- the editor ----------
+
+.bench,
+.sheet {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 $edge $edge;
+}
+
+.editor {
+    @include well;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 100%;
+    padding: 8px 0;
+    overflow: hidden;
+
+    // the editor stands on the well itself
+    :global(.monaco-editor),
+    :global(.monaco-editor-background),
+    :global(.monaco-editor .margin) {
+        background-color: transparent;
+    }
+}
+
+.bench .editor {
+    height: calc(100% - 8px);
+}
+
+.sheet {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: $edge;
+}
+
+.both {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+// without tools over it
+.alone {
+    margin-top: 2px;
+}
+
+.sheet > [data-state] {
+    @include well;
+    height: 100%;
+}
+
+.page {
+    @include well;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 14px $edge;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+// a page of someone's own is written for a white one
+.frame {
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    border: 0;
+    border-radius: t.rounded(10px);
+    color-scheme: light;
+}
+
+// ---------- a CSV ----------
+
+.csv {
+    td:has(> input) {
+        padding: 0 4px;
+    }
+
+    input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 24px;
+        padding: 0 5px;
+        color: inherit;
+        font: inherit;
+        font-family: 'D2Coding', monospace;
+        text-overflow: ellipsis;
+        background: none;
+        border: 1px solid transparent;
+        border-radius: t.rounded(4px);
+        outline: 0;
+
+        &:hover:not(:read-only) {
+            border-color: t.$border-color-default;
+        }
+
+        &:focus {
+            color: t.$text-primary;
+            border-color: t.$border-color-focus;
+        }
+    }
+}
+
+// ---------- what a run answered ----------
+
+.result {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    padding-top: 8px;
+}
+
+.resultHead {
+    display: flex;
+    flex: none;
+    gap: 8px 12px;
+    align-items: center;
+    min-height: 30px;
+    padding-bottom: 8px;
+
+    h3 {
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    .meta {
+        margin-left: 0;
+    }
+
+    > button:last-child {
+        flex: none;
+        margin-left: auto;
+    }
+}
+
+// a script of many statements: they are scrolled through
+.parts.parts {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    button {
+        flex: none;
+        white-space: nowrap;
+    }
+}
+
+.check {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: t.$text-secondary;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    input {
+        margin: 0;
+        accent-color: t.$accent-main;
+    }
+}
+
+.notice {
+    flex: none;
+    margin: 0;
+    padding-bottom: 8px;
+    color: t.$warning-text;
+    font-size: 12.5px;
+    line-height: 20px;
+}
+
+.well {
+    @include well;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+
+    > * {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .page {
+        border-radius: 0;
+    }
+}
+
+.text {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 12px $edge;
+    overflow: auto;
+    color: t.$text-soft;
+    font-family: 'D2Coding', monospace;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+
+// what the server refused, as it said it
+.reason {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.spin {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spin {
+        animation: none;
+    }
+}
+
+// ---------- a word over the document ----------
+
+.band {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    margin: 0 $edge 10px;
+    padding: 7px 12px;
+    color: t.$text-secondary;
+    font-size: 12.5px;
+    line-height: 20px;
+    background: t.$bg-elevated;
+    border-radius: t.rounded(6px);
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    &[data-how='over'] {
+        color: t.$error-text;
+        background: t.alpha(t.$error-main, 0.12);
+    }
+
+    button {
+        margin-left: auto;
+        padding: 0;
+        color: t.$accent-text;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+
+        &:hover {
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+}
+
+// the versions' list keeps its own distance
+section:not(:only-child) {
+    > .tools {
+        padding-right: 0;
+    }
+
+    > .bench,
+    > .sheet,
+    > .band {
+        margin-right: 0;
+    }
+}
+
+@container (max-width: 760px) {
+    .both {
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tools > .meta {
+        display: none;
+    }
+}
+
+// the page scrolls: they get a height of their own
+@container (max-width: 519.9px) {
+    .bench {
+        flex: none;
+        height: 600px;
+    }
+
+    .sheet {
+        flex: none;
+        height: 480px;
+    }
+
+    .resultHead {
+        flex-wrap: wrap;
+    }
+}

@@ -9953,7 +9953,10 @@
             "restore": {
                 "error": "バージョンは復元されませんでした。",
                 "success": "v{{source}} から v{{version}} を作成しました。",
-                "label": "v{{version}} を復元"
+                "label": "v{{version}} を復元",
+                "unsaved": {
+                    "tooltip": "先に変更を保存するか破棄してください"
+                }
             },
             "restore-unread": {
                 "error": "v{{version}} を復元しましたが、読み込めませんでした。{{reason}}"
@@ -9984,7 +9987,10 @@
                 "aria-label": "バージョンの表示方法"
             },
             "versions": {
-                "title": "バージョン履歴"
+                "title": "バージョン履歴",
+                "count": {
+                    "label": "バージョン {{number}}"
+                }
             },
             "restored": {
                 "label": "v{{version}} から復元"
@@ -10340,7 +10346,10 @@
                 }
             },
             "newer": {
-                "body": "v{{version}} を編集している間に v{{latest}} が保存されました。自分の内容を v{{next}} として保存すると、v{{latest}} の内容はバージョン履歴にのみ残ります。"
+                "body": "v{{version}} を編集している間に v{{latest}} が保存されました。自分の内容を v{{next}} として保存すると、v{{latest}} の内容はバージョン履歴にのみ残ります。",
+                "discard": {
+                    "label": "変更を破棄して v{{version}} を開く"
+                }
             },
             "newer-unread": {
                 "body": "v{{version}} を編集している間に新しいバージョンが保存されましたが、読み込めませんでした。変更は保存されていません。"
@@ -10545,6 +10554,284 @@
                 },
                 "delete-unread": {
                     "error": "中の文書を確認できませんでした。"
+                }
+            },
+            "unsaved": {
+                "label": "未保存",
+                "copy": {
+                    "label": "未保存の内容をコピー"
+                }
+            },
+            "discard": {
+                "tooltip": "変更を破棄",
+                "success": "変更を破棄しました。",
+                "undo": {
+                    "label": "元に戻す"
+                }
+            },
+            "open-tab": {
+                "tooltip": "新しいタブで開く",
+                "unsaved": {
+                    "tooltip": "新しいタブで開くには先に保存してください"
+                }
+            },
+            "old": {
+                "title": "v{{version}} を表示しています。",
+                "body": "過去のバージョンは編集できません。",
+                "unsaved": {
+                    "body": "過去のバージョンは編集できません。未保存の変更はそのまま残っています。"
+                },
+                "back": {
+                    "label": "v{{version}} に戻る"
+                }
+            },
+            "size": {
+                "near": {
+                    "body": "{{most}} KB のうち {{size}} KB を使用しています。さらに大きい内容はステージのファイルにしてください。"
+                },
+                "over": {
+                    "body": "保存できません。現在 {{size}} KB で、1 つの文書は {{most}} KB までです。内容を減らすか、ステージのファイルにしてください。"
+                }
+            },
+            "run": {
+                "statement": {
+                    "label": "文を実行",
+                    "hint": "{{key}} でカーソル位置の文を実行"
+                },
+                "all": {
+                    "label": "すべて実行"
+                },
+                "script": {
+                    "label": "実行",
+                    "hint": "{{key}} で実行"
+                },
+                "stop": {
+                    "label": "停止"
+                },
+                "idle": {
+                    "title": "まだ実行していません",
+                    "body": "{{key}} で実行すると、結果がここに表示されます。"
+                },
+                "running": {
+                    "title": "実行中 {{seconds}} 秒",
+                    "body": "実行中も編集を続けられます。"
+                },
+                "failed": {
+                    "title": "実行できませんでした"
+                },
+                "stopped": {
+                    "title": "実行を停止しました",
+                    "body": "データを変更する文は、すでに反映されている可能性があります。"
+                },
+                "too-large": {
+                    "title": "結果が大きすぎて表示できません",
+                    "body": "50 MB を超えています。時間範囲または行数を減らしてください。"
+                },
+                "no-rows": {
+                    "message": "行がありません"
+                },
+                "no-output": {
+                    "title": "実行しましたが、返された内容はありません"
+                },
+                "result": {
+                    "label": "結果"
+                },
+                "parts": {
+                    "aria-label": "文ごとの結果"
+                },
+                "part": {
+                    "label": "結果 {{number}}"
+                },
+                "part-failed": {
+                    "label": "結果 {{number}} 失敗"
+                },
+                "first-rows": {
+                    "label": "最初の {{countText}} 行"
+                },
+                "names": {
+                    "label": "1 行目は列名"
+                },
+                "more": {
+                    "error": "続きの行を読み込めませんでした。"
+                },
+                "running-step": {
+                    "label": "{{of}} 件中 {{at}} 件目の文"
+                }
+            },
+            "view": {
+                "table": {
+                    "label": "表"
+                },
+                "chart": {
+                    "label": "グラフ"
+                },
+                "text": {
+                    "label": "テキスト"
+                },
+                "both": {
+                    "label": "並べて表示"
+                },
+                "preview": {
+                    "label": "プレビュー"
+                },
+                "show-text": {
+                    "label": "テキストで表示"
+                },
+                "no-table": {
+                    "title": "表として表示できません"
+                }
+            },
+            "csv": {
+                "empty": {
+                    "title": "この CSV は空です",
+                    "body": "テキストに切り替えて、まず列名を入力してください。"
+                },
+                "break": {
+                    "tooltip": "改行が含まれています。テキストで編集してください。"
+                },
+                "field": {
+                    "aria-label": "{{row}} 行目 {{column}}"
+                },
+                "add-row": {
+                    "label": "行を追加"
+                },
+                "broken": {
+                    "body": "閉じていない引用符があります。テキストに切り替えて修正してください。"
+                }
+            },
+            "json": {
+                "invalid": {
+                    "body": "JSON の形式が正しくありません。テキストに切り替えて修正してください。"
+                },
+                "other": {
+                    "body": "オブジェクトまたは配列の配列だけを表として表示できます。"
+                }
+            },
+            "export": {
+                "title": "結果を保存",
+                "convert": {
+                    "title": "別の形式で保存"
+                },
+                "to": {
+                    "label": "保存先"
+                },
+                "stage": {
+                    "label": "ステージ",
+                    "hint": "サーバーのフォルダーにファイルで保存"
+                },
+                "stage-rows": {
+                    "hint": "SQL の結果のみ保存できます"
+                },
+                "stage-bridge": {
+                    "hint": "ブリッジの結果は保存できません"
+                },
+                "stage-query": {
+                    "hint": "SELECT の結果のみ保存できます"
+                },
+                "computer": {
+                    "label": "このコンピューター",
+                    "hint": "ブラウザーでダウンロード"
+                },
+                "format": {
+                    "label": "ファイル形式"
+                },
+                "computer-csv": {
+                    "hint": "SQL の結果は CSV でダウンロードします。ほかの形式はステージに保存してください。"
+                },
+                "computer-text": {
+                    "hint": "表示中の内容はテキスト形式でのみ保存できます。"
+                },
+                "parquet": {
+                    "hint": "サイズが小さく、列の型がそのまま残ります。"
+                },
+                "csv": {
+                    "hint": "Excel やほとんどのツールで開けます。時刻は UTC のテキストで保存されます。"
+                },
+                "tsv": {
+                    "hint": "タブ区切りのテキストです。時刻は UTC のテキストで保存されます。"
+                },
+                "jsonl": {
+                    "hint": "1 行に 1 件です。時刻は UTC のテキストで保存されます。"
+                },
+                "json": {
+                    "hint": "結果全体が 1 つの配列になります。時刻は UTC のテキストで保存されます。"
+                },
+                "hdf5": {
+                    "hint": "MATLAB や Python（h5py）で読めます。時刻はナノ秒の整数で保存されます。"
+                },
+                "npy": {
+                    "hint": "1 つの NumPy 配列として保存します。"
+                },
+                "npz": {
+                    "hint": "列ごとに NumPy 配列に分けて圧縮します。"
+                },
+                "no-stage": {
+                    "title": "書き込めるステージがありません。",
+                    "body": "読み書き用に登録されたステージへの書き込み権限が必要です。"
+                },
+                "folder": {
+                    "label": "フォルダー",
+                    "placeholder": "最上位フォルダー",
+                    "error": "このフォルダー名は使えません。"
+                },
+                "name": {
+                    "label": "ファイル名"
+                },
+                "name-letters": {
+                    "error": "名前に使えない文字があります。"
+                },
+                "taken": {
+                    "error": "同じ名前のファイルがすでにあります。"
+                },
+                "unanswered": {
+                    "error": "サーバーから応答がありません。もう一度保存する前にステージを確認してください。"
+                },
+                "same-names": {
+                    "title": "同じ名前の列があります。",
+                    "body": "AS で別の名前を付けてください: {{names}}"
+                },
+                "refused": {
+                    "title": "保存できませんでした。"
+                },
+                "refuses-null": {
+                    "body": "{{format}} 形式では、文字列の列の空の値（NULL）を保存できません。"
+                },
+                "to-parquet": {
+                    "label": "Parquet に変更"
+                },
+                "busy": {
+                    "body": "保存しています。このウィンドウを閉じても続きます。"
+                },
+                "query": {
+                    "body": "クエリをもう一度実行し、すべての行を保存します。"
+                },
+                "rows": {
+                    "body": "{{countText}} 行を保存します。"
+                },
+                "sql": {
+                    "label": "実行する SQL を表示"
+                },
+                "save": {
+                    "label": "ステージに保存"
+                },
+                "download": {
+                    "label": "ダウンロード"
+                },
+                "downloaded": {
+                    "success": "{{file}} をダウンロードしました。"
+                },
+                "success": "{{file}} を保存しました。",
+                "sized": {
+                    "success": "{{file}} を保存しました（{{size}}）。"
+                },
+                "see": {
+                    "label": "ステージで表示"
+                },
+                "failed": {
+                    "error": "{{file}} を保存できませんでした。{{reason}}"
+                },
+                "reason": {
+                    "label": "{{reason}}"
                 }
             }
         },

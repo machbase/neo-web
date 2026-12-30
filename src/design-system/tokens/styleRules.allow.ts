@@ -28,6 +28,7 @@ export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
     { file: /panels\/video\/VideoPanel\.scss/, match: /color-black/, why: 'behind a video picture is black' },
     { file: /Camera\/CameraLivePreview\.tsx/, match: /color-black|rgba\(0, 0, 0, 0\.7\)/, why: 'behind and over a video picture: black, and a caption on it' },
     { file: /dashboard\/ShareModal\.scss/, match: /white|color-black|#25d366/, why: "a social network's brand button" },
+    { file: /library\/DocumentEditor\.module\.scss/, match: /background: #fff/, why: "behind an HTML document's own page: white, as in a browser" },
 
     // light modes the old code still carries next to its dark rules
     { file: /dashboard\/panels\/PanelHeader\.scss/, match: /black|rgb\(58, 58, 58\)/, why: 'a dashboard panel set to the white chart theme (.panel-theme-white)' },
