@@ -131,7 +131,14 @@
 
 .newTabMenu.newTabMenu {
     width: 216px;
+}
 
+.newTabShells.newTabShells {
+    width: 240px;
+}
+
+.newTabMenu.newTabMenu,
+.newTabShells.newTabShells {
     button {
         height: 32px;
         padding: 0 12px;

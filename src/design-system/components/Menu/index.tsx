@@ -1,5 +1,6 @@
-import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, ReactNode, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { LuChevronRight } from 'react-icons/lu';
 import { FOCUSABLE } from '../../hooks/focusable';
 import styles from './index.module.scss';
 
@@ -35,6 +36,17 @@ const useMenuContext = () => {
 const useFocusTrigger = () => {
     const { triggerRef } = useMenuContext();
     return () => triggerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+};
+
+/** The arrows, Home and End move the focus within a list's own items. */
+const moveFocus = (event: React.KeyboardEvent, list: HTMLElement | null) => {
+    const items = Array.from(list?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const last = items.length - 1;
+    const next = { ArrowDown: at === last ? 0 : at + 1, ArrowUp: at <= 0 ? last : at - 1, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[next]?.focus();
 };
 
 // Root Component
@@ -202,13 +214,7 @@ const MenuContent = ({ children, className, align = 'left', keyboard = false, 'd
             triggerRef.current?.querySelector<HTMLElement>('button')?.focus();
             return;
         }
-        const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
-        const at = items.indexOf(document.activeElement as HTMLElement);
-        const last = items.length - 1;
-        const next = { ArrowDown: at === last ? 0 : at + 1, ArrowUp: at <= 0 ? last : at - 1, Home: 0, End: last }[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        items[next]?.focus();
+        moveFocus(event, menuRef.current);
     };
 
     if (!isOpen) return null;
@@ -263,6 +269,147 @@ const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, classNa
     );
 };
 
+// Sub Component: an item with a list of its own beside the menu
+interface MenuSubProps {
+    'data-testid'?: string;
+    label: string;
+    icon?: ReactNode;
+    /** Its items; these scroll when there are many. */
+    children: ReactNode;
+    /** Items that stay under them. */
+    footer?: ReactNode;
+    /** Of the list. */
+    className?: string;
+}
+
+/** How long the list stays once the pointer is on another item: the way to it may cross one. */
+const SUB_CLOSE_DELAY = 200;
+
+const MenuSub = ({ label, icon, children, footer, className, 'data-testid': testId }: MenuSubProps) => {
+    const { menuId } = useMenuContext();
+    const itemRef = useRef<HTMLButtonElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const timer = useRef<ReturnType<typeof setTimeout>>();
+    const [isShown, setIsShown] = useState(false);
+    const [position, setPosition] = useState({ top: 0, left: 0 });
+
+    const show = () => {
+        clearTimeout(timer.current);
+        setIsShown(true);
+    };
+    const enter = () => listRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    // from the keyboard the list is entered as it opens
+    const isEntering = useRef(false);
+    const showAndEnter = () => {
+        isEntering.current = !isShown;
+        show();
+        enter();
+    };
+
+    useEffect(() => () => clearTimeout(timer.current), []);
+
+    useLayoutEffect(() => {
+        const item = itemRef.current;
+        const list = listRef.current;
+        const menu = item?.closest<HTMLElement>('[data-menu-id]');
+        if (!isShown || !item || !list || !menu) return;
+        const place = () => {
+            const beside = menu.getBoundingClientRect();
+            const right = beside.right + 2;
+            // the first item is level with this one: the list's border and padding are above it
+            const top = item.getBoundingClientRect().top - ((list.querySelector('button')?.offsetTop ?? 0) + list.clientTop);
+            setPosition({
+                left: right + list.offsetWidth > window.innerWidth - 8 ? Math.max(8, beside.left - 2 - list.offsetWidth) : right,
+                top: Math.max(8, Math.min(top, window.innerHeight - 8 - list.offsetHeight)),
+            });
+        };
+        place();
+        if (isEntering.current) enter();
+        isEntering.current = false;
+
+        const isOther = (target: EventTarget | null) => {
+            const other = elementOf(target)?.closest('button');
+            return !!other && other !== item;
+        };
+        const handleOver = (event: MouseEvent) => {
+            if (!isOther(event.target)) return;
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => setIsShown(false), SUB_CLOSE_DELAY);
+        };
+        const handleFocus = (event: FocusEvent) => {
+            if (isOther(event.target)) setIsShown(false);
+        };
+        menu.addEventListener('mouseover', handleOver);
+        menu.addEventListener('focusin', handleFocus);
+        window.addEventListener('resize', place);
+        return () => {
+            menu.removeEventListener('mouseover', handleOver);
+            menu.removeEventListener('focusin', handleFocus);
+            window.removeEventListener('resize', place);
+        };
+    }, [isShown]);
+
+    const handleListKey = (event: React.KeyboardEvent) => {
+        // the key that opened the list is still held
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+        // Tab leaves the whole menu, as in the menu itself
+        if (event.key === 'Tab') return;
+        event.stopPropagation();
+        if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+            event.preventDefault();
+            itemRef.current?.focus();
+            setIsShown(false);
+            return;
+        }
+        moveFocus(event, listRef.current);
+    };
+
+    return (
+        <>
+            <button
+                ref={itemRef}
+                type="button"
+                className={`${styles['menu__item']} ${styles['menu__item--sub']}`}
+                aria-haspopup="menu"
+                aria-expanded={isShown}
+                onMouseEnter={show}
+                onClick={(event) => (event.detail === 0 ? showAndEnter() : show())}
+                onKeyDown={(event) => {
+                    if (event.key !== 'ArrowRight') return;
+                    event.preventDefault();
+                    showAndEnter();
+                }}
+                data-testid={testId}
+            >
+                {icon && <span className={styles['menu__item-icon']}>{icon}</span>}
+                <span className={styles['menu__item-label']}>{label}</span>
+                <span className={styles['menu__item-icon']}>
+                    <LuChevronRight aria-hidden />
+                </span>
+            </button>
+            {isShown
+                ? createPortal(
+                      <div
+                          ref={listRef}
+                          role="group"
+                          aria-label={label}
+                          data-menu-id={menuId}
+                          data-testid={testId && `${testId}-list`}
+                          className={`${styles['menu__content']} ${styles['menu__sub']} ${className ?? ''}`}
+                          style={position}
+                          onMouseEnter={() => clearTimeout(timer.current)}
+                          onKeyDown={handleListKey}
+                      >
+                          <div className={styles['menu__sub-items']}>{children}</div>
+                          {footer}
+                      </div>,
+                      document.body,
+                  )
+                : null}
+        </>
+    );
+};
+
 // Divider Component
 const MenuDivider = () => {
     return <div className={styles['menu__divider']} />;
@@ -274,6 +421,7 @@ const Menu = {
     Trigger: MenuTrigger,
     Content: MenuContent,
     Item: MenuItem,
+    Sub: MenuSub,
     Divider: MenuDivider,
     useFocusTrigger,
 };
