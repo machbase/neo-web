@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSetRecoilState } from 'recoil';
 import { createWorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
+import { newBoardFields } from '@/components/newBoard/useNewBoardOpen';
 import { Toast } from '@/design-system/components';
+import type { GBoardListType } from '@/features/tabs/runtime';
 import i18n from '@/i18n';
 import { showTranslatedToast } from '@/i18n/LiveText';
-import { freeName, withKind } from './documentKinds';
+import { gLibraryDocId } from '@/recoil/library';
+import { freeName, isDrawn, tabContent, withKind } from './documentKinds';
 import { FirstSaveModal } from './FirstSaveModal';
 import { useShowDocument } from './useDocTab';
 import { useLibrary } from './useLibrary';
+import { useOpenDocument } from './useOpenDocument';
 import { workspaceFailureText } from './workspaceFailure';
 import dialog from '../shared/Dialog.module.scss';
 
@@ -20,10 +25,15 @@ export const useIsFresh = (aId: string) => {
     return sIsFresh;
 };
 
-/** Makes a blank document in My workspace, and opens it (#1610). `dialog` is what is said when its table could not be made. */
+/** What a new tab of the kind's editor starts with, as its file would hold it; a text starts empty. */
+const blankContent = (aKind: string) => (isDrawn(aKind) ? tabContent({ ...newBoardFields({ type: aKind, label: '' }), code: '' } as unknown as GBoardListType) : '');
+
+/** Makes a blank document in My workspace, and opens it where it is edited: here, or in a tab of its editor (#1610). `dialog` is what is said when its table could not be made. */
 export const useNewDocument = (aOnMade?: () => void) => {
     const { reload, put, currentWorkspace } = useLibrary();
     const showDocument = useShowDocument();
+    const openDocument = useOpenDocument();
+    const pick = useSetRecoilState(gLibraryDocId);
     const [sIsBusy, setIsBusy] = useState(false);
     const sWorking = useRef(false);
     const [sStopped, setStopped] = useState<{ kind: string; workspace?: string; setup: NonNullable<WorkspaceFailure['setup']> }>();
@@ -41,7 +51,8 @@ export const useNewDocument = (aOnMade?: () => void) => {
             withKind(i18n.t('workspace.library.new.name.label'), aKind),
             docs.filter(({ workspace }) => workspace === sWorkspace),
         );
-        const sResult = await createWorkspaceDoc(sName, aKind, '', sWorkspace, sStopped && ((steps) => setStopped({ ...sStopped, setup: { ...sStopped.setup, steps } }))).catch(
+        const sContent = blankContent(aKind);
+        const sResult = await createWorkspaceDoc(sName, aKind, sContent, sWorkspace, sStopped && ((steps) => setStopped({ ...sStopped, setup: { ...sStopped.setup, steps } }))).catch(
             () => undefined,
         );
         if (!sResult) return;
@@ -54,8 +65,14 @@ export const useNewDocument = (aOnMade?: () => void) => {
         }
         setStopped(undefined);
         put(sResult.data);
-        sFresh = sResult.data.id;
-        showDocument(sResult.data.id);
+        if (isDrawn(aKind)) {
+            // My workspace shows it too, for when its tab is left
+            pick(sResult.data.id);
+            openDocument(sResult.data, sResult.data.version, sContent);
+        } else {
+            sFresh = sResult.data.id;
+            showDocument(sResult.data.id);
+        }
         aOnMade?.();
     };
     /** Twice pressed makes one. */
