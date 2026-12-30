@@ -2850,38 +2850,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "パネルデータをダウンロード（CSV）"
-        },
-        "filename": {
-            "label": "ファイル名"
-        },
-        "block": {
-            "label": "ブロック"
-        },
-        "all": {
-            "label": "すべて"
-        },
-        "all-count": {
-            "label": "すべて（{{count}}）"
-        },
-        "block-not-found": {
-            "error": "インデックス {{index}} にブロックがありません"
-        },
-        "block-failed": {
-            "error": "ブロック {{index}} をダウンロードできませんでした"
-        },
         "failed": {
             "error": "ダウンロードできませんでした。もう一度お試しください。"
-        },
-        "downloading": {
-            "label": "ダウンロード中…"
-        },
-        "download": {
-            "label": "ダウンロード"
-        },
-        "cancel": {
-            "label": "キャンセル"
         }
     },
     "select-ui": {
@@ -6488,6 +6458,9 @@
         "invalid-time": {
             "error": "入力した時刻を確認してください。"
         },
+        "sync-conflict": {
+            "error": "編集中にパネルのリンクが変更されたため、保存できませんでした。リンクを確認してから、もう一度保存してください。"
+        },
         "alias-required": {
             "error": "変換の別名は空にできません。すべての変換ブロックに別名を入力してください。"
         },
@@ -7081,6 +7054,65 @@
         },
         "list-failed": {
             "message": "参考資料の一覧を読み込めませんでした。"
+        }
+    },
+    "extension-ui": {
+        "panel-menu": {
+            "label": "パネルメニュー"
+        },
+        "invalid-path": {
+            "label": "ダッシュボードのファイルパスが無効です。"
+        },
+        "open-linked": {
+            "label": "リンク先のボードを開く"
+        },
+        "linked": {
+            "label": "リンク先のボード"
+        },
+        "title": {
+            "label": "タイトル"
+        },
+        "theme": {
+            "label": "テーマ"
+        },
+        "default": {
+            "label": "既定"
+        },
+        "loading": {
+            "label": "拡張機能を読み込み中…"
+        },
+        "unavailable": {
+            "label": "拡張パネルを利用できません"
+        },
+        "recheck": {
+            "label": "状態を再確認"
+        },
+        "reset": {
+            "label": "ジョブをリセット"
+        },
+        "continue-update": {
+            "label": "アップデートを続行"
+        },
+        "uninstall": {
+            "label": "アンインストールを完了"
+        },
+        "pending": {
+            "label": "{{name}} に未完了のパッケージジョブがあります。"
+        },
+        "check-failed": {
+            "label": "パッケージジョブを確認できませんでした。もう一度お試しください。"
+        },
+        "recover": {
+            "label": "この画面を閉じ、パッケージカードの「状態を再確認」を押してから続けてください。"
+        },
+        "installed": {
+            "label": "完了したパッケージはインストールされたままです。"
+        },
+        "retry": {
+            "label": "再試行"
+        },
+        "catalog": {
+            "title_other": "カタログの問題 {{count}} 件"
         }
     },
     "archive-warnings": {
@@ -10157,6 +10189,9 @@
             },
             "video": {
                 "message": "{{name}}：ビデオはダッシュボードでのみ表示されます。"
+            },
+            "extension": {
+                "message": "{{name}}：拡張パネルはダッシュボードでのみ表示されます。"
             },
             "panel-damaged": {
                 "title": "このパネルを読み込めません。",

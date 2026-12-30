@@ -1,3 +1,6 @@
+import { listPublicDirs } from './fsProbe';
+import { invalidateRequestSession } from '@/api/core/requestSession';
+jest.mock('@/extensions/discovery', () => ({ discoverManagedPackages: jest.fn(async () => new Map()) }));
 import { showPkgPlanNotice } from '../pkgPlanNotice';
 // A SUCCESSFUL UNINSTALL TAKES THE PILL WITH IT (spec §2).
 //
@@ -15,13 +18,16 @@ import { exitTabSession, SessionExitReason, useTabBoards, useSelectedTabId, useT
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useRecoilValue, useSetRecoilState, type MutableSnapshot } from 'recoil';
 import type { ReactNode } from 'react';
-import { usePkgCommand, usePkgPlanRunner } from './usePkgCommand';
-import { runInstall, runUninstall } from '.';
-import { gActivePkgView, gOpenPkgViews, gPkgBusy } from '@/recoil/appStore';
+import { useRecoveredUninstall, usePkgCommand, usePkgPlanRunner } from './usePkgCommand';
+import { readManifest, runInstall, runUninstall } from '.';
+import { checkThemeOwner } from '@/design-system/theme';
+import { gActivePkgView, gOpenPkgViews, gPkgBusy, gPkgHealth } from '@/recoil/appStore';
 import { useAppStoreTabs } from '../appTabs';
 import { useOpenPkgView } from '../pkgViews';
 import { buildCatalog } from '../catalog';
 import { getFiles } from '@/api/repository/fileTree';
+import { gFileTree } from '@/recoil/fileTree';
+import { READ_TIMEOUT_MS } from './answerWithin';
 import { Toast } from '@/design-system/components';
 import type { Plan, PlanStep } from '../pkgPlan';
 import type { APP_INFO } from '@/api/repository/appStore';
@@ -50,8 +56,9 @@ jest.mock('@/api/repository/onpremCatalog', () => ({
     getInstalledIcons: jest.fn(() => undefined),
     invalidateLocalArchiveCache: jest.fn(),
 }));
-jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn(async () => ({ data: { children: [] } })) }));
-jest.mock('@/utils/fileTreeParser', () => ({ fileTreeParser: jest.fn(() => []) }));
+jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn(async () => ({
+    success: true, data: { name: '/', isDir: true, children: [{ name: 'public', isDir: true }] },
+})) }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(() => true) }));
 jest.mock('@/hooks/useExperiment', () => ({ useExperiment: () => ({ getExperiment: () => false }), isExperimentOn: () => true, EXPERIMENT_CHANGE_EVENT: 'experiment-change', LOCAL_STORAGE_EXPERIMENT_KEY: 'experimentMode' }));
 jest.mock('@/design-system/theme', () => ({ ...jest.requireActual('@/design-system/theme'), checkThemeOwner: jest.fn(async () => undefined) }));
@@ -66,15 +73,20 @@ const renderCommand = (open: string[], active: string | null) => {
     const init = ({ set }: MutableSnapshot) => {
         set(gOpenPkgViews, open);
         set(gActivePkgView, active);
+        set(gFileTree, { id: '0', name: '/', path: '/', depth: 0, type: 1, dirs: [], files: [{ name: 'draft.sql' }] } as any);
     };
     const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot initializeState={init}>{children}</TabsTestRoot>;
     return renderHook(
         () => ({
+            removed: useRecoveredUninstall(),
+            tree: useRecoilValue(gFileTree),
             run: usePkgPlanRunner(showPkgPlanNotice),
             command: usePkgCommand(showPkgPlanNotice),
             ...useAppStoreTabs(),
             boards: useTabBoards(),
             openView: useOpenPkgView(),
+            health: useRecoilValue(gPkgHealth),
+            setHealth: useSetRecoilState(gPkgHealth),
             busy: useRecoilValue(gPkgBusy),
             setBusy: useSetRecoilState(gPkgBusy),
             openViews: useRecoilValue(gOpenPkgViews),
@@ -117,13 +129,13 @@ test.each(['uninstall', 'files'])('a login made before the %s answer keeps its o
         await started;
     });
     (Toast.success as jest.Mock).mockClear(); // (at `files` the run itself was over, and said so)
-    expect(result.current.busy.demo).toBe('uninstall');
+    expect(result.current.busy.demo?.command).toBe('uninstall');
     act(() => exitTabSession(SessionExitReason.Logout));
     expect(result.current.busy.demo).toBeFalsy();
     act(() => {
         result.current.openAppViewTab('demo');
         result.current.openView('demo');
-        result.current.setBusy({ demo: 'start' });
+        result.current.setBusy({ demo: { command: 'start', owner: Symbol() } });
     });
     const next = result.current.boards;
     expect(next[1]).toMatchObject({ type: 'appView', code: { appName: 'demo' } });
@@ -135,7 +147,7 @@ test.each(['uninstall', 'files'])('a login made before the %s answer keeps its o
     expect(result.current.boards).toBe(next);
     expect(result.current.openViews).toEqual(['demo']);
     expect(result.current.activeView).toBe('demo');
-    expect(result.current.busy).toEqual({ demo: 'start' });
+    expect(result.current.busy).toMatchObject({ demo: { command: 'start' } });
     expect(Toast.success).not.toHaveBeenCalled();
 });
 
@@ -157,6 +169,20 @@ test('a logout in the middle of a plan: the steps that are left are not run', as
 });
 
 const appNamed = (name: string) => ({ name, installed_frontend: false, github: {} }) as unknown as APP_INFO;
+
+test('a failed detail refresh keeps the scanned version and reports the missing metadata', async () => {
+    const { result } = renderCommand(['notes'], 'notes');
+    const card = { ...appNamed('notes'), installed_frontend: true, installed_version: '1.0.0' };
+    act(() => result.current.openPkgDetailTab(appNamed('notes'), 'POSSIBLE'));
+    mockInstalled.notes = '1.0.0';
+    jest.mocked(buildCatalog).mockResolvedValueOnce({ all: [card], mode: 'offline', scanWarnings: [] });
+    jest.mocked(readManifest).mockRejectedValueOnce(Error('temporary failure'));
+    await act(async () => { await result.current.command(card, 'stop'); });
+    expect(result.current.boards.find(b => b.type === 'appStore')?.code.app).toMatchObject({
+        installed_frontend: true, installed_version: '1.0.0', installed_needsUnread: true,
+        installed_invalid: { field: 'manifest', reason: 'temporary failure' },
+    });
+});
 
 test.each<[string, string[]]>([
     ['opened during the install', []],
@@ -235,8 +261,6 @@ test('uninstalling a package with no pill leaves the switcher untouched', async 
 });
 
 test('uninstalling a package asks the page to look for the theme state\'s owner again (an uninstall cannot reach a browser\'s storage)', async () => {
-    const { checkThemeOwner } = jest.requireMock('@/design-system/theme') as { checkThemeOwner: jest.Mock };
-    checkThemeOwner.mockClear();
     const { result } = renderCommand([], null);
 
     await act(async () => {
@@ -319,4 +343,181 @@ test.each(['uninstall', 'list'])('the tab picked during the %s stays picked, wit
     expect(result.current.selected).toBe(draft.id);
     expect(result.current.boards).toEqual([neighbor, draft]);
     expect(result.current.boards[1]).toBe(draft);
+});
+
+test('an account change during the file tree read preserves the new account’s package view', async () => {
+    (getFiles as jest.Mock).mockImplementationOnce(async () => {
+        invalidateRequestSession();
+        return { data: { children: [] } };
+    });
+    const { result } = renderCommand(['neo-pkg-b'], 'neo-pkg-b');
+    await act(async () => { await result.current.run(uninstall('neo-pkg-b')); });
+    expect(result.current.openViews).toEqual(['neo-pkg-b']);
+    expect(result.current.activeView).toBe('neo-pkg-b');
+});
+
+test('a confirmed recovery refreshes file state and closes only the removed package without uninstalling twice', async () => {
+    const { result } = renderCommand(['demo', 'other'], 'demo');
+    act(() => result.current.openAppViewTab('demo'));
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.openViews).toEqual(['other']);
+    expect(result.current.boards.some(b => b.type === 'appView' && b.code.appName === 'demo')).toBe(false);
+    expect(runUninstall).not.toHaveBeenCalled();
+    expect(getFiles).toHaveBeenCalledWith('/');
+    expect(result.current.tree).toMatchObject({ type: 1, dirs: [{ name: 'public' }] });
+});
+
+test.each([
+    ['HTTP 500', { status: 500, headers: {}, data: { success: false, reason: 'boom' } }],
+    ['a failed directory response', { success: false, data: { isDir: true, children: [] } }],
+    ['a file', { success: true, data: { isDir: false, children: [] } }],
+    ['malformed children', { success: true, data: { isDir: true, children: null } }],
+] as const)('recovery preserves the tree on %s at / and still closes the removed package', async (_, response) => {
+    const { result } = renderCommand(['demo', 'other'], 'demo');
+    const tree = result.current.tree;
+    act(() => result.current.openAppViewTab('demo'));
+    (getFiles as jest.Mock).mockResolvedValueOnce(response);
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.tree).toBe(tree);
+    expect(listPublicDirs).toHaveBeenCalledTimes(1);
+    expect(result.current.openViews).toEqual(['other']);
+    expect(result.current.boards.some(b => b.type === 'appView')).toBe(false);
+});
+
+test('an empty root directory may omit children', async () => {
+    const { result } = renderCommand([], null);
+    (getFiles as jest.Mock).mockResolvedValueOnce({ success: true, data: { name: '/', isDir: true } });
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.tree).toMatchObject({ name: '/', type: 1, files: [], dirs: [] });
+});
+
+test('a hanging root read releases recovery after one read timeout and still verifies removal', async () => {
+    jest.useFakeTimers();
+    try {
+        const { result } = renderCommand(['demo', 'other'], 'demo');
+        const tree = result.current.tree;
+        act(() => result.current.openAppViewTab('demo'));
+        jest.mocked(getFiles).mockImplementationOnce(() => new Promise(() => {}));
+        const finished = jest.fn();
+        await act(async () => { void result.current.removed('demo').finally(finished); });
+        expect(getFiles).toHaveBeenCalledWith('/');
+        await act(async () => { await jest.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1); });
+        expect(listPublicDirs).not.toHaveBeenCalled();
+        expect(finished).not.toHaveBeenCalled();
+        await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+        expect(finished).toHaveBeenCalledTimes(1);
+        expect(result.current.tree).toBe(tree);
+        expect(listPublicDirs).toHaveBeenCalledTimes(1);
+        expect(result.current.openViews).toEqual(['other']);
+        expect(result.current.boards.some(b => b.type === 'appView')).toBe(false);
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test.each(['both', 'directory only', 'catalog only', 'listing failed', 'during tree read'])(
+    'an old uninstall receipt does not remove a newer installation (%s)', async state => {
+        const { result } = renderCommand(['demo', 'other'], 'demo');
+        const newer = { ...appNamed('demo'), installed_frontend: true, installed_version: '2.0.0' };
+        const health = { reachable: true, running: true, status: 'running' };
+        act(() => {
+            const detail = state === 'both' ? { ...newer, installed_version: '1.0.0' } : newer;
+            result.current.openPkgDetailTab(detail, 'POSSIBLE');
+            result.current.openAppViewTab('demo');
+            result.current.setHealth({ demo: health });
+        });
+        jest.mocked(runUninstall).mockResolvedValueOnce({ ok: true, log: '' });
+        if (state === 'both' || state === 'directory only') mockInstalled.demo = '2.0.0';
+        if (state === 'both' || state === 'catalog only') {
+            jest.mocked(buildCatalog).mockResolvedValueOnce({ all: [newer], mode: 'online', scanWarnings: [] });
+        }
+        if (state === 'listing failed') jest.mocked(listPublicDirs).mockResolvedValueOnce(undefined);
+        if (state === 'during tree read') (getFiles as jest.Mock).mockImplementationOnce(async () => {
+            mockInstalled.demo = '2.0.0';
+            return { data: { children: [] } };
+        });
+
+        await act(async () => { await result.current.run(uninstall('demo')); });
+        await settle();
+        expect(result.current.openViews).toEqual(['demo', 'other']);
+        expect(result.current.activeView).toBe('demo');
+        expect(result.current.boards.some(b => b.type === 'appView' && b.code.appName === 'demo')).toBe(true);
+        expect(result.current.boards.find(b => b.type === 'appStore')?.code.app).toMatchObject(newer);
+        expect(result.current.health.demo).toEqual(health);
+        expect(checkThemeOwner).not.toHaveBeenCalled();
+    }
+);
+
+test('an old recovery completion leaves a newly reinstalled package open', async () => {
+    const { result } = renderCommand(['demo'], 'demo');
+    act(() => result.current.openAppViewTab('demo'));
+    mockInstalled.demo = '2.0.0';
+    const current = { ...appNamed('demo'), installed_frontend: true, installed_version: '2.0.0' };
+    jest.mocked(buildCatalog).mockResolvedValueOnce({ all: [current], mode: 'online', scanWarnings: [] });
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.openViews).toEqual(['demo']);
+    expect(result.current.boards.some(b => b.type === 'appView' && b.code.appName === 'demo')).toBe(true);
+});
+
+test('a failed hook still clears the detail tab and views when removal was verified and the package has no catalog row', async () => {
+    const app = { ...appNamed('demo'), installed_frontend: true, installed_version: '1.0.0' };
+    const { result } = renderCommand(['demo', 'other'], 'demo');
+    act(() => result.current.openPkgDetailTab(app, 'POSSIBLE'));
+    jest.mocked(runUninstall).mockResolvedValueOnce({ ok: false, log: '', reason: 'hook failed', gone: true });
+    await act(async () => {
+        expect((await result.current.run(uninstall(app.name)))?.failed).toMatchObject({ reason: 'hook failed' });
+    });
+    await settle();
+    const detail = result.current.boards.find(board => board.type === 'appStore')!;
+    expect(detail.code.app).toMatchObject({ name: 'demo', installed_frontend: false, installed_version: '' });
+    expect(detail.savedCode).toEqual(detail.code);
+    expect(result.current.openViews).toEqual(['other']);
+});
+
+test('a recovery replay during a failed public listing keeps the new detail and app tabs', async () => {
+    const { result } = renderCommand(['demo'], 'demo');
+    const installed = { ...appNamed('demo'), installed_frontend: true, installed_version: '2.0.0' };
+    act(() => result.current.openPkgDetailTab(installed, 'POSSIBLE'));
+    act(() => result.current.openAppViewTab('demo'));
+    jest.mocked(listPublicDirs).mockResolvedValueOnce(undefined);
+    const hubOnly = { ...appNamed('demo'), installed_frontend: false };
+    jest.mocked(buildCatalog).mockResolvedValueOnce({ all: [hubOnly], mode: 'online', scanWarnings: [], installedScanFailed: true });
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.openViews).toEqual(['demo']);
+    expect(result.current.boards.some(b => b.type === 'appView' && b.code.appName === 'demo')).toBe(true);
+    expect(result.current.boards.find(b => b.type === 'appStore')?.code.app).toMatchObject(installed);
+});
+
+test('a superseded recovery cannot clear a newer installation or close its tabs', async () => {
+    const { result } = renderCommand([], null);
+    let finish!: () => void;
+    jest.mocked(buildCatalog).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ all: [], mode: 'online', scanWarnings: [] });
+    }));
+    let current = true;
+    let pending!: Promise<unknown>;
+    act(() => { pending = result.current.removed('demo', () => current); });
+    current = false;
+    const installed = { ...appNamed('demo'), installed_frontend: true, installed_version: '2.0.0' };
+    act(() => result.current.setOpen(['demo']));
+    act(() => result.current.openPkgDetailTab(installed, 'POSSIBLE'));
+    act(() => result.current.openAppViewTab('demo'));
+    await act(async () => { finish(); await pending; });
+    expect(result.current.boards.find(b => b.type === 'appStore')?.code.app).toMatchObject(installed);
+    expect(result.current.openViews).toEqual(['demo']);
+    expect(result.current.boards.some(b => b.type === 'appView')).toBe(true);
+});
+
+test('a reinstalled directory without a Hub card or ZIP keeps both views on recovery', async () => {
+    const { result } = renderCommand(['demo'], 'demo');
+    const installed = { ...appNamed('demo'), installed_frontend: true, installed_version: '2.0.0' };
+    act(() => result.current.openPkgDetailTab(installed, 'POSSIBLE'));
+    act(() => result.current.openAppViewTab('demo'));
+    mockInstalled.demo = installed.installed_version;
+    const snapshot = { all: [], mode: 'online' as const, scanWarnings: [], installedNames: new Set(['demo']) };
+    jest.mocked(buildCatalog).mockResolvedValueOnce(snapshot);
+    await act(async () => { await result.current.removed('demo'); });
+    expect(result.current.openViews).toEqual(['demo']);
+    expect(result.current.boards.some(b => b.type === 'appView' && b.code.appName === 'demo')).toBe(true);
+    expect(result.current.boards.find(b => b.type === 'appStore')?.code.app).toMatchObject(installed);
 });

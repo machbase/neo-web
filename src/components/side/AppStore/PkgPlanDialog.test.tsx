@@ -1,3 +1,4 @@
+import { invalidateRequestSession } from '@/api/core/requestSession';
 // issue #1587 — the plan window: the rows it lists, a refusal, an uninstall others
 // depend on, and the run (progress, done, failure and Retry). The runner is stubbed;
 // the plan itself is the real `planPackageChange` over a catalog in recoil.
@@ -34,10 +35,10 @@ const CATALOG: any[] = [
     { name: 'neo-pkg-dashboard-video', github: { description: '' }, versions: [hub('1.2.0', { neoDependencies: { 'neo-pkg-media': '^3.3.0' } })] },
 ];
 
-const renderDialog = (request: PlanRequest, props: Partial<React.ComponentProps<typeof PkgPlanDialog>> = {}) => {
+const renderDialog = (request: PlanRequest, props: Partial<React.ComponentProps<typeof PkgPlanDialog>> = {}, catalog = CATALOG) => {
     const onClose = jest.fn();
     const init = ({ set }: MutableSnapshot) => {
-        set(gCatalogAll, CATALOG);
+        set(gCatalogAll, catalog);
         set(gServerVersion, '8.7.3');
         set(gCatalogStatus, { mode: 'online' });
     };
@@ -728,4 +729,54 @@ test('a repair of a package that is gone: refused, under its own name', () => {
     );
     expect(screen.getByRole('button', { name: 'Repair' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
+});
+
+test('a completed removal still shows the hook error but cannot uninstall a replacement', async () => {
+    const name = 'neo-pkg-media';
+    const reason = 'Uninstall hook exited with 1. Package files were removed.';
+    mockRun.mockImplementationOnce(async (_plan, report) => {
+        report([{ name, kind: 'uninstall', state: 'failed', phase: 2, reason }]);
+        return { ok: false, completed: 0, failed: { name, reason, gone: true }, log: '' };
+    });
+    renderDialog({ kind: 'uninstall', name });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Uninstall anyway' })); });
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Re-check status/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+});
+
+test('an unverified dependency requires manual recovery instead of offering to run it again', async () => {
+    const name = 'neo-pkg-media';
+    mockRun.mockImplementationOnce(async (_plan, report) => {
+        report([{ name, kind: 'update', state: 'failed', phase: 3, reason: 'missing receipt' }]);
+        return { ok: false, completed: 0, failed: { name, reason: 'missing receipt', needsRecovery: true }, log: '' };
+    });
+    renderDialog({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install' })); });
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Re-check status/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+    expect(mockRun).toHaveBeenCalledTimes(1);
+});
+
+test('a confirmation opened by a previous login cannot start a plan', async () => {
+    const { onClose } = renderDialog({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+    invalidateRequestSession();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install' })); });
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('a failed same-build retry cannot replay the old permission after install succeeded', async () => {
+    const name = 'neo-pkg-media';
+    mockRun.mockImplementationOnce(async (_plan, report) => {
+        report([{ name, kind: 'update', state: 'failed', phase: 4 }]);
+        return { ok: false, completed: 0, failed: { name, reason: 'start exited with 1' }, log: '' };
+    });
+    renderDialog({ kind: 'update', name, version: '3.2.0', retryPublication: true }, {}, [{ ...CATALOG[0], installed_unpublished: true }]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update' })); });
+    expect(screen.getByRole('alert')).toHaveTextContent('start exited with 1');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Retry picks up');
 });

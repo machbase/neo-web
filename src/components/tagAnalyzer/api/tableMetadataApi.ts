@@ -1,6 +1,7 @@
 import { isArrayTypeColumn, type ArrayColumnMetadata } from '@/utils/arrayValue';
 import { fetchArrayColumnMetadata } from '@/api/repository/arrayMetadata';
 import { isNeoInternalTable } from '@/utils/internalTable';
+import { getRequestSession } from '@/api/core/requestSession';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getTableList } from '@/api/repository/api';
 import {
@@ -93,6 +94,7 @@ type RollupMetadataRow = [
 ];
 
 type RollupMetadataRequest = {
+    session: number;
     rollupVersion: string | null;
     promise: Promise<RollupTableMap>;
 };
@@ -104,24 +106,24 @@ type TableColumnsTarget = {
 };
 
 let rollupMetadataRequest: RollupMetadataRequest | undefined;
-let tableNamesRequest: Promise<string[]> | undefined;
+let tableNamesRequest: { session: number; promise: Promise<string[]> } | undefined;
 
 async function fetchRollupMetadata(): Promise<RollupTableMap> {
     const rollupVersion: string | null = getConfiguredRollupVersion();
-    const existingRequest: RollupMetadataRequest | undefined =
-        rollupMetadataRequest;
-    if (existingRequest?.rollupVersion === rollupVersion) {
-        return existingRequest.promise;
+    const session = getRequestSession();
+    if (rollupMetadataRequest?.session === session && rollupMetadataRequest.rollupVersion === rollupVersion) {
+        return rollupMetadataRequest.promise;
     }
 
     const requestPromise: Promise<RollupTableMap> =
-        fetchRollupMetadataUncached(rollupVersion).catch((error) => {
+        fetchRollupMetadataUncached(rollupVersion, session).catch((error) => {
             if (rollupMetadataRequest?.promise === requestPromise) {
                 rollupMetadataRequest = undefined;
             }
             throw error;
         });
     rollupMetadataRequest = {
+        session,
         rollupVersion,
         promise: requestPromise,
     };
@@ -155,22 +157,21 @@ async function fetchTableNames(): Promise<string[]> {
     // One round trip per burst of callers. The query itself measured 2-3 ms, so the result is not
     // cached beyond the request in flight: a database can be mounted while the editor is open, and
     // a stale list would hide it exactly like the endpoint this replaces did.
-    const started: Promise<string[]> | undefined = tableNamesRequest;
-    if (started) return started;
-    const request: Promise<string[]> = fetchTableNamesUncached();
-    tableNamesRequest = request;
+    const session = getRequestSession();
+    if (tableNamesRequest?.session === session) return tableNamesRequest.promise;
+    const promise = fetchTableNamesUncached(session);
+    tableNamesRequest = { session, promise };
     try {
-        return await request;
+        return await promise;
     } finally {
-        if (tableNamesRequest === request) tableNamesRequest = undefined;
+        if (tableNamesRequest?.promise === promise) tableNamesRequest = undefined;
     }
 }
 
-async function fetchTableNamesUncached(): Promise<string[]> {
-    // `getTableList` picks its SQL from the catalogue, and the ordering below reads the session
-    // database, so both need the probe to have settled.
-    await ensureCurrentDatabase();
-    const response: unknown = await getTableList();
+async function fetchTableNamesUncached(session: number): Promise<string[]> {
+    // getTableList settles the catalogue before selecting the SQL and ordering the result.
+    const response: unknown = await getTableList(session);
+    if (session !== getRequestSession()) return [];
     if (!isPlainObject(response) || response.success !== true) {
         const reason = isPlainObject(response) && typeof response.reason === 'string' && response.reason
             ? response.reason
@@ -252,19 +253,21 @@ async function fetchTableColumns(tableName: string): Promise<TableColumn[]> {
 
     // resolveTableColumnsTarget reads the current database synchronously, so the probe has to
     // have settled before it runs — otherwise a short table name is scoped to the pre-v8.7 -1.
+    const session = getRequestSession();
     await ensureCurrentDatabase();
-    const sql: string = buildTableColumnsSql(
-        resolveTableColumnsTarget(tableName),
-    );
+    if (session !== getRequestSession()) return [];
+    const target = resolveTableColumnsTarget(tableName);
+    const sql = buildTableColumnsSql(target);
+    const result = await requestSqlQuery(sql, undefined, session);
+    if (session !== getRequestSession()) return [];
     const response: QueryResponse = parseMetadataResponse(
-        await requestSqlQuery(sql),
+        result,
         TABLE_COLUMNS_REQUEST_FAILED_MESSAGE,
         MALFORMED_TABLE_COLUMNS_MESSAGE,
         'columns',
     );
 
     const columns = parseTableColumns(response.rows);
-    const target = resolveTableColumnsTarget(tableName);
     const parts = tableName.split('.');
     const dbName = parts.length >= 3 ? parts[0] : getCurrentDatabaseName();
     await Promise.all(columns.filter((column) => isArrayTypeColumn(column.type)).map(async (column) => {
@@ -275,7 +278,7 @@ async function fetchTableColumns(tableName: string): Promise<TableColumn[]> {
             // The ARRAY editor/query guard reports the missing metadata and offers a retry.
         }
     }));
-    return columns;
+    return session === getRequestSession() ? columns : [];
 }
 
 async function fetchTags(
@@ -357,12 +360,14 @@ function getConfiguredRollupVersion(): string | null {
 
 async function fetchRollupMetadataUncached(
     rollupVersion: string | null,
+    session: number,
 ): Promise<RollupTableMap> {
     // v8.7 gave `v$rollup` a DATABASE_NAME column, so the database a rollup belongs to can be
     // read straight off the row. The older shape had to reach into V$STORAGE_MOUNT_DATABASES,
     // which only ever names *mounted backups* — on v8.7 that join matches nothing for ordinary
     // tables and every root_table came back NULL, taking the whole rollup map with it.
     await ensureCurrentDatabase();
+    if (session !== getRequestSession()) return {};
     let sql: string = hasLogicalDatabases()
         ? `SELECT t1.user_name AS user_name,
   t1.database_name || '.' || t1.root_table AS root_table,
@@ -393,8 +398,10 @@ GROUP BY root_table, interval_time, user_name, column_name, ext_type
 ORDER BY user_name, root_table ASC, interval_time DESC`;
     }
 
+    const result = await requestSqlQuery(sql, undefined, session);
+    if (session !== getRequestSession()) return {};
     const response = parseMetadataResponse(
-        await requestSqlQuery(sql),
+        result,
         ROLLUP_METADATA_REQUEST_FAILED_MESSAGE,
         MALFORMED_ROLLUP_METADATA_MESSAGE,
         'rollup',

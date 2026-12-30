@@ -29,7 +29,14 @@ jest.mock('@/components/side/FileExplorer/OpenFile', () => {
         <Profiler id={'row-' + (props.tabId ?? props.pBoard.id)} onRender={mockCount}><OpenFile {...props} /></Profiler>
     );
 });
-jest.mock('../useAuthExpired', () => ({ useAuthExpired: () => mockCount('main') }));
+// MainContent always calls useMoveTab. Authentication now lives above the lazy routes.
+jest.mock('@/hooks/useMoveTab', () => {
+    const useMoveTab = jest.requireActual('@/hooks/useMoveTab').default;
+    return (callback: (index: number) => void) => {
+        mockCount('main');
+        return useMoveTab(callback);
+    };
+});
 jest.mock('@/components/database/targetDatabase/useTargetDatabases', () => ({ useTargetDatabases: () => ({ databases: [] }) }));
 jest.mock('@/api/repository/fileTree', () => ({
     getFiles: async () => ({ success: true, data: { name: '/', isDir: true, children: [] } }),

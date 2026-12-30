@@ -1,7 +1,6 @@
 import type { RangeState } from '../rangeControl/rangeControlModel';
-import { formatRangeInputValue } from '../../rangeExpression/expressionFormat';
 import { isSameRange } from '../../rangeExpression/rangeArithmetic';
-import { resolveRangeInput } from '../../rangeExpression/rangeInput';
+import { formatChartRangeEdge, resolveRangeInput } from '../../rangeExpression/rangeInput';
 import { resolveRangeChange } from '../rangeControl/rangeTransitions';
 import { isRangeExpressionEmpty, type AxisKind, type AxisRange, type RangeExpressionInput } from '../../rangeExpression/rangeModel';
 import type { PanelInfo } from '../panelModel';
@@ -94,7 +93,7 @@ function coupleEditorRanges(
         // Preserve untouched expressions and copy an edited anchor when it is the new limit.
         if (updated[field] === original[field] && otherInput?.[field]) return otherInput[field];
         if (updated[field] === changedRange[field] && input[field]) return input[field];
-        return formatRangeInputValue(updated[field], axisKind === 'numeric');
+        return formatChartRangeEdge(updated[field], axisKind === 'numeric');
     };
     return { ...nextTime, [otherKey]: { start: edge('start'), end: edge('end') } };
 }

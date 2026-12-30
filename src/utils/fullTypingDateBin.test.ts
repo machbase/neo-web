@@ -10,6 +10,7 @@ import {
     fullTypingAfterTableChange,
     normalizeFullTypingOption,
     updateFullTypingText,
+    usesGeneratedQuery,
 } from './fullTypingDateBin';
 
 const expectNoLegacyBucketSql = (sql: string) => {
@@ -86,6 +87,17 @@ describe('full typing DATE_BIN SQL', () => {
 });
 
 describe('full typing mode state', () => {
+    test.each([false, true, undefined])('time lookup compares saved SQL with the generator regardless of dirty = %s', dirty => {
+        const block = createBlockInfo({ tag: 'a b' });
+        const sql = buildFullTypingQuery(block);
+        const matches = (text: unknown) => usesGeneratedQuery({ ...block, customFullTyping: { use: true, text, dirty } });
+        expect(matches('  ' + sql + '\n')).toBe(true);
+        expect(matches(sql.replace("'a b'", "'a  b'"))).toBe(false);
+        expect(matches(sql.replace('SYS.EXAMPLE', 'SYS.OTHER'))).toBe(false);
+        expect(matches('   ')).toBe(false);
+        expect(matches(undefined)).toBe(false);
+    });
+
     test('builds a fresh query from selecting settings when the draft was not edited', () => {
         const block = createBlockInfo({
             tag: 'new-tag',

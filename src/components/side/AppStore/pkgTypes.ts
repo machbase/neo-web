@@ -12,24 +12,15 @@
 // shows a package, nothing checked is no filter, and the choice is kept per user
 // in this browser.
 
-import type { APP_INFO } from '@/api/repository/appStore';
+import { PKG_TYPES, type APP_INFO, type PkgType } from '@/extensions/jobTypes';
+export { PKG_TYPES, readNeoTypes } from '@/extensions/jobTypes';
 import { getUserName } from '@/utils';
 
-/** The types a package can declare. A value outside this list is dropped where it is read. */
-export const PKG_TYPES = ['app', 'library'] as const;
-export type PkgType = (typeof PKG_TYPES)[number];
 /** The filter's bucket for a package that declares no known type. */
 export const UNSPECIFIED = 'unspecified';
 export type PkgTypeKey = PkgType | typeof UNSPECIFIED;
 /** Menu order. */
 export const PKG_TYPE_KEYS: PkgTypeKey[] = [...PKG_TYPES, UNSPECIFIED];
-
-/** `neoTypes` as written → the known types in it, once each and in menu order; none → undefined. */
-export function readNeoTypes(value: unknown): PkgType[] | undefined {
-    if (!Array.isArray(value)) return undefined;
-    const known = PKG_TYPES.filter((t) => value.includes(t));
-    return known.length > 0 ? known : undefined;
-}
 
 /**
  * A card's types: what the installed copy's package.json says, else the catalog's (the

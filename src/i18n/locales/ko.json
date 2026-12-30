@@ -3258,38 +3258,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "패널 데이터 다운로드 (CSV)"
-        },
-        "filename": {
-            "label": "파일 이름"
-        },
-        "block": {
-            "label": "블록"
-        },
-        "all": {
-            "label": "전체"
-        },
-        "all-count": {
-            "label": "전체 ({{count}}개)"
-        },
-        "block-not-found": {
-            "error": "인덱스 {{index}}에 해당하는 블록을 찾을 수 없습니다"
-        },
-        "block-failed": {
-            "error": "블록 {{index}} 다운로드에 실패했습니다"
-        },
         "failed": {
             "error": "다운로드에 실패했습니다. 다시 시도해 주세요."
-        },
-        "downloading": {
-            "label": "다운로드 중..."
-        },
-        "download": {
-            "label": "다운로드"
-        },
-        "cancel": {
-            "label": "취소"
         }
     },
     "select-ui": {
@@ -6928,6 +6898,9 @@
         "invalid-time": {
             "error": "입력한 시간을 확인하세요."
         },
+        "sync-conflict": {
+            "error": "편집 중에 패널 연결이 바뀌어 저장하지 못했습니다. 연결을 다시 확인한 뒤 저장해 주세요."
+        },
         "alias-required": {
             "error": "변환 별칭은 비워 둘 수 없습니다. 모든 변환의 별칭을 입력하세요."
         },
@@ -7521,6 +7494,65 @@
         },
         "list-failed": {
             "message": "참고 자료 목록을 불러오지 못했습니다."
+        }
+    },
+    "extension-ui": {
+        "panel-menu": {
+            "label": "패널 메뉴"
+        },
+        "invalid-path": {
+            "label": "대시보드 파일 경로가 올바르지 않습니다."
+        },
+        "open-linked": {
+            "label": "연결된 보드 열기"
+        },
+        "linked": {
+            "label": "연결된 보드"
+        },
+        "title": {
+            "label": "제목"
+        },
+        "theme": {
+            "label": "테마"
+        },
+        "default": {
+            "label": "기본값"
+        },
+        "loading": {
+            "label": "확장 기능 불러오는 중…"
+        },
+        "unavailable": {
+            "label": "확장 패널을 사용할 수 없습니다"
+        },
+        "recheck": {
+            "label": "상태 다시 확인"
+        },
+        "reset": {
+            "label": "작업 초기화"
+        },
+        "continue-update": {
+            "label": "업데이트 계속"
+        },
+        "uninstall": {
+            "label": "제거 완료"
+        },
+        "pending": {
+            "label": "{{name}} 패키지에 끝나지 않은 작업이 있습니다."
+        },
+        "check-failed": {
+            "label": "패키지 작업을 확인할 수 없습니다. 다시 시도하세요."
+        },
+        "recover": {
+            "label": "이 창을 닫고 패키지 카드에서 상태 다시 확인을 누른 뒤 계속하세요."
+        },
+        "installed": {
+            "label": "앞에서 설치한 패키지는 유지됩니다."
+        },
+        "retry": {
+            "label": "다시 시도"
+        },
+        "catalog": {
+            "title_other": "카탈로그 문제 {{count}}개"
         }
     },
     "archive-warnings": {
@@ -10159,6 +10191,9 @@
             },
             "video": {
                 "message": "{{name}}: 비디오는 대시보드에서만 볼 수 있습니다."
+            },
+            "extension": {
+                "message": "{{name}}: 확장 패널은 대시보드에서만 볼 수 있습니다."
             },
             "panel-damaged": {
                 "title": "이 패널을 불러올 수 없습니다.",

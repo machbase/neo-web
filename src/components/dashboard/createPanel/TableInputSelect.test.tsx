@@ -165,3 +165,21 @@ it('translates table search while returning the unchanged qualified name', async
         expect(onSelectChange).toHaveBeenCalledWith('FACTORY_A.SYS.STOCK_HISTORY');
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
+
+test('commits the typed table on blur or non-composing Enter and uses the same callback on selection', () => {
+    const onCommit = jest.fn(), select = jest.fn();
+    render(<TableInputSelect label="Table" options={OPTIONS} value="V$X_STAT" onInputChange={jest.fn()} onSelectChange={select} onCommit={onCommit} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getAllByRole('option')[1]);
+    expect(select).toHaveBeenCalledWith(OPTIONS[1].value);
+    expect(onCommit).toHaveBeenCalledTimes(3);
+});

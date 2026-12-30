@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getRequestSession } from '@/api/core/requestSession';
 import { getTimer } from '@/api/repository/timer';
 import { getBridge } from '@/api/repository/bridge';
 import { getApiTokens } from '@/api/repository/token';
@@ -97,13 +98,13 @@ const LISTERS: Record<Exclude<GroupItemKind, 'file' | 'folder'>, () => Promise<R
 // request per kind, and anything that just changed shows up again within the TTL.
 const CACHE_TTL_MS = 30_000;
 const sCache = new Map<string, { at: number; value: Promise<any> }>();
-// Keyed by account too: tables and tokens differ by account, and logging in as another one keeps the page (and this cache).
-const cached = <T>(aName: string, aLoad: () => Promise<T>): Promise<T> => {
-    const aKey = `${accountKey()}:${aName}`;
+// A cancelled read can resolve to an empty list even when the same account signs back in.
+const cached = <T>(aName: string, aFresh: boolean, aLoad: () => Promise<T>): Promise<T> => {
+    const aKey = `${getRequestSession()}:${accountKey()}:${aName}`;
     const sHit = sCache.get(aKey);
-    if (sHit && Date.now() - sHit.at < CACHE_TTL_MS) return sHit.value;
+    if (!aFresh && sHit && Date.now() - sHit.at < CACHE_TTL_MS) return sHit.value;
     const sValue = aLoad().catch((aError) => {
-        sCache.delete(aKey);
+        if (sCache.get(aKey)?.value === sValue) sCache.delete(aKey);
         throw aError;
     });
     sCache.set(aKey, { at: Date.now(), value: sValue });
@@ -112,8 +113,7 @@ const cached = <T>(aName: string, aLoad: () => Promise<T>): Promise<T> => {
 export const clearResourceCache = () => sCache.clear();
 
 export const listResources = (aKind: Exclude<GroupItemKind, 'file' | 'folder'>, aFresh = false): Promise<ResourceEntry[]> => {
-    if (aFresh) sCache.delete(`${accountKey()}:${aKind}`);
-    return cached(aKind, LISTERS[aKind]);
+    return cached(aKind, aFresh, LISTERS[aKind]);
 };
 
 export interface DirEntry {
@@ -122,9 +122,7 @@ export interface DirEntry {
 }
 /** Children of a server directory (`/` or `/a/b/`), folders first. */
 export const listDirectory = (aDir: string, aFresh = false): Promise<DirEntry[]> => {
-    const sKey = `dir:${aDir}`;
-    if (aFresh) sCache.delete(`${accountKey()}:${sKey}`);
-    return cached(sKey, async () => {
+    return cached(`dir:${aDir}`, aFresh, async () => {
         const sRes: any = await getFiles(aDir);
         // No answer at all is not the same as an empty folder; let the caller treat it as unknown.
         if (axios.isAxiosError(sRes)) throw sRes;

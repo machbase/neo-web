@@ -12,7 +12,7 @@ export type PkgIssue =
     | { kind: 'no-version'; name: string }
     | { kind: 'unexpected' | 'services-running' | 'hub-unreachable' | 'server-unread' }
     | { kind: 'shell-not-run'; command: string }
-    | { kind: 'exit-code'; exit: string }
+    | { kind: 'exit-code'; exit: string; diagnostic?: string }
     | { kind: 'copy-failed'; source: string; detail: StepFailure }
     | { kind: 'command-failed'; script: string; detail: StepFailure }
     | { kind: 'manifest-read'; detail: ManifestReadReason }
@@ -24,6 +24,7 @@ export type PkgIssue =
     | { kind: 'archive-scan-failed' | 'incomplete-manifest' };
 
 export interface StepFailure {
+    needsRecovery?: boolean;
     /** An uninstall removed the files even though one of the steps failed. */
     gone?: true;
     /** Original diagnostic. Only browser checks provide structured details for display. */
@@ -74,6 +75,7 @@ export const SCRIPT_ERROR_SENTINEL = '__PKG_SCRIPT_ERROR__';
 export const SCRIPT_NO_OUTPUT_REASON = 'script produced no output (it likely threw before yielding)';
 
 export interface PkgManifest {
+    neoExtensions?: unknown;
     name?: string;
     version?: string;
     /**
@@ -109,8 +111,25 @@ export interface PkgManifest {
     neoTheme?: unknown;
 }
 
+export interface ReleaseOptions {
+    force?: boolean;
+    /** Runs only after a managed update has checked the entire staged tree. */
+    beforeMerge?: () => Promise<StepResult | undefined>;
+}
+
 export interface LifecycleContext {
+    session?: string;
+    job?: import('@/extensions/jobTypes').JobIdentity;
+    releaseManifest?: PkgManifest;
+    retryPublication?: boolean;
+    regularRetry?: boolean;
     appName: string;
+    /** Only the requested package may establish ownership from an old Hub receipt. */
+    dependency?: boolean;
+    /** Version displayed before an update or service command. */
+    expectedVersion?: string;
+    /** Version the user saw when confirming removal, including a directory scan result. */
+    removalVersion?: string;
     fullName: string;
     // THE VERSION, as its source spells it (`PkgOrigin.ref`): the release tag, or what
     // the archive's package.json states. Set for install and update.

@@ -56,6 +56,8 @@ import {
     scanLocalArchives,
     SCAN_SCRIPT,
 } from './onpremCatalog';
+import { matchesTypes } from '@/components/side/AppStore/pkgTypes';
+import { invalidateRequestSession } from '@/api/core/requestSession';
 import { getFiles } from './fileTree';
 import { getFileList } from '@/api/repository/api';
 import { runScript } from '@/components/side/AppStore/pkgLifecycle/script';
@@ -125,6 +127,7 @@ describe('the archive directory lives in the script, not in TypeScript', () => {
 // ---------------------------------------------------------------------------
 
 interface FakeScanArchive extends FakeArchive {
+    symlink?: boolean;
     /** The name is a directory, not a file — the scan must skip it. */
     isDir?: boolean;
     /** `fs.statSync` itself blows up. */
@@ -170,6 +173,7 @@ const runScanScript = (files: Record<string, FakeScanArchive>) => {
     const yields: string[] = [];
     const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1);
     const runtime = createArchiveRuntimeFake(files);
+    let listings = 0;
 
     /**
      * The installed package directory behind `/work/public/<dir>/package.json`, or
@@ -202,14 +206,17 @@ const runScanScript = (files: Record<string, FakeScanArchive>) => {
             // filtering them was observed killing the script outright, so the fake
             // hands them back for the archive directory and for the installed
             // packages' own directories alike.
-            if (p === ARCHIVE_WORK_DIR) return ['.', '..', ...Object.keys(files)];
+            if (p === ARCHIVE_WORK_DIR) {
+                listings++;
+                return ['.', '..', ...Object.keys(files)];
+            }
             // An installed package's directory (issue #1452 — the icon scan). The
             // script must address it under the archive directory and nowhere else.
             expect(p.startsWith(ARCHIVE_WORK_DIR)).toBe(true);
             const dir = files[baseName(p.replace(/\/$/, ''))];
             if (!dir || !dir.isDir) throw new Error(`ENOTDIR: ${p}`);
             if (dir.dirReadThrows) throw new Error(`EACCES: ${p}`);
-            return ['.', '..', ...(dir.dirFiles ?? [])];
+            return ['.', '..', ...(dir.dirFiles ?? []), ...(dir.pkgJson !== undefined ? ['package.json'] : [])];
         },
         // Callers: an installed package's own package.json and its `.git` probe
         // (issue #1452). The archives are found by readdirSync, never probed by
@@ -222,6 +229,11 @@ const runScanScript = (files: Record<string, FakeScanArchive>) => {
             expect(dir).not.toBeNull();
             return dir?.pkgJson !== undefined || !!dir?.pkgJsonThrows;
         },
+        lstatSync: (p: string) => {
+            const f = files[baseName(p)];
+            if (f?.statThrows) throw new Error('stat failed');
+            return { isDirectory: () => !!f?.isDir, isSymbolicLink: () => !!f?.symlink, isFile: () => !f?.isDir && !f?.symlink };
+        },
         statSync: (p: string) => {
             const f = files[baseName(p)];
             if (f?.statThrows) throw new Error('stat failed');
@@ -230,7 +242,7 @@ const runScanScript = (files: Record<string, FakeScanArchive>) => {
         },
         readFileSync: (p: string, enc: string) => {
             // An installed package's manifest is read as text; the tar formats read
-            // raw bytes and a zip is opened by path.
+            // raw bytes, just like ZIPs with Unix mode checks.
             const dir = installedDirOf(p);
             if (dir) {
                 expect(enc).toBe('utf8');
@@ -247,9 +259,8 @@ const runScanScript = (files: Record<string, FakeScanArchive>) => {
         id === 'fs' ? fsMock : id === 'archive/zip' ? runtime.zipModule : id === 'archive/tar' ? runtime.tarModule : id === 'zlib' ? runtime.zlibModule : {};
     const $ = { params: {} as Record<string, string>, yield: (row: string) => yields.push(row) };
 
-    // eslint-disable-next-line no-new-func
     new Function('require', '$', SCAN_SCRIPT)(requireMock, $);
-    return { yields, scan: parseArchiveScan(yields.join('\n')) };
+    return { yields, scan: parseArchiveScan(yields.join('\n')), readCounts: runtime.readCounts, listings };
 };
 
 /** The real /public/neo-pkg-dbus.zip: root is `{repo}-{branch}`, three package.json. */
@@ -525,7 +536,7 @@ describe('SCAN_SCRIPT — the server-side half, run for real', () => {
 // format-specific expectation, the shared path has been broken.
 //
 // The fake insists on the real pipeline: a `.tar.gz` read without
-// `zlib.gunzipSync` throws "still gzipped", and a tar opened with `zip.Zip`
+// `zlib.gunzipSync` throws "still gzipped", and a tar opened with `zip.unzipSync`
 // throws. Green here means the script drives the right modules in the right order.
 const ALL_FORMATS: ArchiveFormat[] = ['zip', 'tar', 'tar.gz', 'tgz'];
 
@@ -1752,4 +1763,87 @@ describe('resolveReadmeImages', () => {
         await expect(readLocalReadme(name)).resolves.toBeNull();
         expect(mockGetFileList).not.toHaveBeenCalled();
     });
+});
+
+test.each(['account', 'session'])('archive cards and scan details follow the current %s without remounting', async switchBy => {
+    mockRunScript.mockReset();
+    const response = (name: string) => ({ ok: true as const, log: JSON.stringify({
+        archives: [scanned(name), { archive: name + '-bad.zip', error: 'broken' }],
+        installedIcons: { [name]: 'icon.svg' }, installedDirs: { [name]: { name } },
+    }) });
+    const switchSession = () => {
+        if (switchBy === 'account') localStorage.setItem('accessToken', 'account-b');
+        else invalidateRequestSession();
+    };
+    let finish!: (value: ReturnType<typeof response>) => void;
+    try {
+        mockRunScript.mockResolvedValueOnce(response('old'));
+        await fetchLocalCatalog();
+        mockRunScript.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const late = refreshLocalArchives();
+        switchSession();
+        expect(getInstalledIcons()).toBeUndefined();
+        expect(getLastArchiveScanErrors()).toEqual([]);
+        expect(getInstalledDirs()).toEqual({});
+        mockRunScript.mockResolvedValue(response('new'));
+        const pending = fetchLocalCatalog();
+        expect(pending).not.toBe(late);
+        const current = await pending;
+        finish(response('old'));
+        await late;
+        expect(current.pkgs.map(card => card.name)).toEqual(['new']);
+        expect(await fetchLocalCatalog()).toBe(current);
+        expect(getLastArchiveScanErrors()).toEqual([{ archive: 'new-bad.zip', error: 'broken' }]);
+        expect(getInstalledIcons()).toEqual({ new: 'icon.svg' });
+        expect(getInstalledDirs()).toEqual({ new: { name: 'new' } });
+    } finally { localStorage.removeItem('accessToken'); }
+});
+
+test('logging into another account immediately drops a completed archive list and its private scan details', async () => {
+    mockRunScript.mockReset();
+    mockRunScript.mockResolvedValueOnce({ ok: true, log: JSON.stringify({
+        archives: [scanned('old'), { archive: 'old.zip', error: 'broken' }], installedIcons: { old: 'icon.png' }, installedDirs: { old: { name: 'old' } },
+    }) });
+    try {
+        expect((await fetchLocalCatalog()).pkgs.map(card => card.name)).toEqual(['old']);
+        localStorage.setItem('accessToken', 'other-account');
+        expect(getLastArchiveScanErrors()).toEqual([]);
+        expect(getInstalledIcons()).toBeUndefined();
+        expect(getInstalledDirs()).toEqual({});
+        mockRunScript.mockResolvedValueOnce(scanOk([scanned('new')]));
+        expect((await fetchLocalCatalog()).pkgs.map(card => card.name)).toEqual(['new']);
+    } finally { localStorage.removeItem('accessToken'); }
+});
+
+test('one listing and one decode per ZIP preserve extension metadata and reject ambiguous or linked files', () => {
+    const archive = (name: string, link = false): FakeArchive => {
+        const manifest = { name, version: '1.0.0', neoExtensions: { apiVersion: 1, features: {} },
+            maxServerVersion: '8.9.x', neoDependencies: { 'neo-pkg-core': '^1.0.0' }, neoTypes: ['library'] };
+        // JSH drops Unix modes when it unzips. The central directory is the only place to detect the link.
+        const bytes = Buffer.alloc(2 * 46 + 22);
+        bytes.writeUInt32LE(0x02014b50, 0);
+        bytes.writeUInt32LE(0x02014b50, 46);
+        bytes.writeUInt32LE(link ? 0xa0000000 : 0x80000000, 46 + 38);
+        bytes.writeUInt32LE(0x06054b50, 92);
+        bytes.writeUInt16LE(2, 92 + 10);
+        return { zipBytes: bytes, entries: [pkgJsonEntry('root/package.json', manifest), { name: 'root/main.js' }] };
+    };
+    const collision = archive('neo-pkg-collision');
+    collision.entries!.push({ name: 'root/Main.js' });
+    const valid = archive('neo-pkg-good');
+    const { scan, readCounts, listings } = runScanScript({
+        '1.ZIP': valid, '3.zip': collision, '5.zip': { isDir: true }, '7.Zip': archive('neo-pkg-link', true),
+        'link.zip': { ...valid, symlink: true },
+    });
+    const cards = buildLocalCatalog(scan);
+    expect(cards).toMatchObject([{ name: 'neo-pkg-good', versions: [{ maxServer: '8.9.x', neoDependencies: { 'neo-pkg-core': '^1.0.0' } }] }]);
+    expect(matchesTypes(cards[0], ['library'])).toBe(true);
+    expect(matchesTypes(cards[0], ['app'])).toBe(false);
+    expect(scan.errors).toEqual([
+        { archive: '3.zip', error: expect.stringContaining('Case collision') },
+        { archive: '7.Zip', error: expect.stringContaining('Non-regular ZIP member') },
+        { archive: 'link.zip', error: expect.stringContaining('regular file') },
+    ]);
+    expect(listings).toBe(1);
+    expect(Object.fromEntries(readCounts)).toEqual({ '1.ZIP': 1, '3.zip': 1, '7.Zip': 1 });
 });

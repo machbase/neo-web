@@ -46,12 +46,12 @@ export const TimeRangeBlock = ({ pPanelOption, pSetPanelOption, pEnableLastToNow
         }
 
         // TQL compatibility: convert "last" to "now" for backward compatibility
-        if (pEnableLastToNowConversion && sTimeRange.start) {
+        if (pEnableLastToNowConversion && typeof sTimeRange.start === 'string') {
             if (sTimeRange.start.toLowerCase().includes('last')) {
                 sTimeRange.start = sTimeRange.start.toLowerCase().replace('last', 'now');
             }
         }
-        if (pEnableLastToNowConversion && sTimeRange.end) {
+        if (pEnableLastToNowConversion && typeof sTimeRange.end === 'string') {
             if (sTimeRange.end.toLowerCase().includes('last')) {
                 sTimeRange.end = sTimeRange.end.toLowerCase().replace('last', 'now');
             }

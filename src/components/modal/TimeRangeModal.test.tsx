@@ -119,3 +119,80 @@ test('error toast updates its rendered text live when the language switches', as
         await act(async () => { await i18n.changeLanguage('en'); });
     }
 });
+
+describe('TimeRangeModal exact range validation', () => {
+    test.each([
+        ['1796342400001.15625ms', '1796342400001.015625ms', true],
+        ['1000ms', '1000ms', true],
+        ['-1e-7ms', '1e-7ms', false],
+    ] as const)('refuses %s to %s with negative times allowed=%s', (start, end, allowNegative) => {
+        const save = jest.fn();
+        render(
+            <RecoilRoot>
+                <TimeRangeModal pStartTime={start} pEndTime={end} pAllowNegativeTime={allowNegative}
+                    pSetTime={() => undefined} pSetTimeRangeModal={() => undefined} pSaveCallback={save} />
+            </RecoilRoot>,
+        );
+        fireEvent.click(screen.getByTestId('apply-button'));
+        expect(save).not.toHaveBeenCalled();
+    });
+
+    test('typing a four-digit distance saves a numeric coordinate', () => {
+        const save = jest.fn();
+        render(
+            <RecoilRoot>
+                <TimeRangeModal pLockTab="distance" pStartTime={0} pEndTime={2000}
+                    pSetTime={() => undefined} pSetTimeRangeModal={() => undefined} pSaveCallback={save} />
+            </RecoilRoot>,
+        );
+        fireEvent.change(screen.getByTestId('from-input'), { target: { value: '1000' } });
+        fireEvent.click(screen.getByTestId('apply-button'));
+        expect(save).toHaveBeenCalledWith(1000, 2000);
+    });
+
+    test.each([
+        [1796342400123, 1796342401456],
+        [1796342400123, 1796342400456],
+    ] as const)('preserves bare numeric millisecond range %i to %i when applied untouched', (start, end) => {
+        const save = jest.fn();
+        render(
+            <RecoilRoot>
+                <TimeRangeModal pStartTime={start} pEndTime={end} pAllowNegativeTime
+                    pSetTime={() => undefined} pSetTimeRangeModal={() => undefined} pSaveCallback={save} />
+            </RecoilRoot>,
+        );
+        fireEvent.click(screen.getByTestId('apply-button'));
+        expect(save).toHaveBeenCalledWith(start, end);
+    });
+
+    test.each([
+        ['999.125ms', '2000ms', '1970-01-01T00:00:02.750Z', 2750],
+        ['1125ms', '2000ms', '1970-01-01T00:00:01.750Z', 1750],
+    ] as const)('preserves ISO milliseconds when editing only the end edge (%s -> %s)', (start, end, editedEnd, expectedEnd) => {
+        const save = jest.fn();
+        render(
+            <RecoilRoot>
+                <TimeRangeModal pStartTime={start} pEndTime={end} pAllowNegativeTime
+                    pSetTime={() => undefined} pSetTimeRangeModal={() => undefined} pSaveCallback={save} />
+            </RecoilRoot>,
+        );
+        fireEvent.change(screen.getByTestId('to-input'), { target: { value: editedEnd } });
+        fireEvent.click(screen.getByTestId('apply-button'));
+        expect(save).toHaveBeenCalledWith(start, expectedEnd);
+    });
+
+    test.each([
+        ['2026-12-04T12:00:01.163Z', '2026-12-04T12:00:02.839Z', Date.parse('2026-12-04T12:00:01.163Z'), Date.parse('2026-12-04T12:00:02.839Z')],
+        ['2026-12-04T12:00:01.163Z', '2026-12-04T12:00:01.839Z', Date.parse('2026-12-04T12:00:01.163Z'), Date.parse('2026-12-04T12:00:01.839Z')],
+    ] as const)('preserves ISO millisecond range %s to %s on Apply', (start, end, expectedStart, expectedEnd) => {
+        const save = jest.fn();
+        render(
+            <RecoilRoot>
+                <TimeRangeModal pStartTime={start} pEndTime={end} pAllowNegativeTime
+                    pSetTime={() => undefined} pSetTimeRangeModal={() => undefined} pSaveCallback={save} />
+            </RecoilRoot>,
+        );
+        fireEvent.click(screen.getByTestId('apply-button'));
+        expect(save).toHaveBeenCalledWith(expectedStart, expectedEnd);
+    });
+});

@@ -16,7 +16,7 @@ import { VARIABLE_RM_REGEX } from '@/utils/CheckDataCompatibility';
 import { mergeVariables, parseVariableCsv, VARIABLE_CSV_HEADER, variableCsvRow, type VariableCsvParseResult } from './variableCsv';
 import type { VARIABLE_ITEM_TYPE, VARIABLE_TYPE } from './defaultVariables';
 
-export { DEFAULT_VARIABLE_LIST, VARIABLE_DEFAULT_TYPE, type VARIABLE_ITEM_TYPE, type VARIABLE_TYPE } from './defaultVariables';
+export { DEFAULT_VARIABLE_LIST, VARIABLE_DEFAULT_TYPE } from './defaultVariables';
 
 type MODE_TYPE = 'CREATE' | 'EDIT';
 

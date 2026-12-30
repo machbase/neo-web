@@ -112,7 +112,9 @@ const textOf = (aValue: unknown) => (typeof aValue === 'string' ? aValue : aValu
 const dashboardParts = (aContent: string): DocumentParts => {
     const { panels, ...sRest } = readDshContent(parseBoard('dsh', aContent)).dashboard;
     const sPlaces = shownPositions(panels);
-    const sPanels = getGridPanels(panels)
+    // Only the list follows grid order. The first saved time source drives the board clock.
+    const sSaved = getGridPanels(panels);
+    const sPanels = sSaved
         .map((aPanel, order) => ({ aPanel, order, place: sPlaces[order] }))
         .sort((a, b) => a.place.y - b.place.y || a.place.x - b.place.x);
     return {
@@ -132,7 +134,7 @@ const dashboardParts = (aContent: string): DocumentParts => {
             panel: aPanel,
         })),
         settings: sRest,
-        dashboard: { ...sRest, panels: sPanels.map(({ aPanel }) => aPanel) },
+        dashboard: { ...sRest, panels: sSaved },
     };
 };
 

@@ -9,7 +9,6 @@ import { legacyToFixedSource, unitFormatter } from './Chart/formatters';
 import { suffixSource } from './Chart/formatters/scaleFormatter';
 import { compareVersions } from './version/utils';
 import { isNumericBaseTimeBlock } from './timeFieldColumns';
-import { literalReplacement } from '@/utils/dashboardVariableText';
 import { chartOptionNumber } from '@/utils/chartOptionNumber';
 
 // With no position given, v6 lays the slider out 8px higher than v5 did, onto the x-axis labels of a
@@ -53,15 +52,13 @@ const StructureSeriesOption: any = {
         "stack": $isStack$,
         "connectNulls": $connectNulls$,
         "lineStyle": null,
-        "markLine": $markLine$,
         "symbol": "$symbol$",
         "symbolSize": $symbolSize$
     `,
     bar: `
         "coordinateSystem": "cartesian2d",
         "large": $isLarge$,
-        "stack": $isStack$,
-        "barMaxWidth": 50
+        "stack": $isStack$
     `,
     scatter: `
         "large": $isLarge$,
@@ -286,8 +283,8 @@ const ReplaceTypeOpt = (
     }
     // Set opt
     sChartOptList.map((aOpt: string) => {
-        if (aOpt === 'markLine') sChartSeriesStructure = sChartSeriesStructure.replaceAll(`$${aOpt}$`, JSON.stringify(aChartOption[aOpt]));
-        else if (aOpt === 'areaStyle')
+        if (aOpt === 'markLine') return;
+        if (aOpt === 'areaStyle')
             sChartSeriesStructure = sChartSeriesStructure.replaceAll(
                 `$${aOpt}$`,
                 aChartOption[aOpt] ? `{"opacity": ${chartOptionNumber(aChartOption['fillOpacity'], (getDefaultSeriesOption(aChartType as any) as any)?.fillOpacity)}}` : 'null'
@@ -324,6 +321,8 @@ const ReplaceTypeOpt = (
         sVisualMapStructure = sVisualMapStructure.replace(`$pieces$`, JSON.stringify(sPieces));
     }
     const sParsedSeries = JSON.parse('{' + sChartSeriesStructure + '}');
+    // A label can itself contain $& or a template key such as $symbol$.
+    if (aChartType === E_CHART_TYPE.LINE) sParsedSeries.markLine = aChartOption.markLine;
     const sParsedPolar = JSON.parse(sPolarStructure);
     const sParsedVisualMap = JSON.parse(sVisualMapStructure);
     const sParsedX = JSON.parse(sXAxis);
@@ -360,11 +359,11 @@ const ReplaceCommonOpt = (aOpt: any, aPanelType: string, aTagList?: any[], aUseV
     let sParsedOpt: any = StructureOfCommonOption;
     sCommOptList.map((aOpt: string) => {
         if (aOpt === 'isDataZoom') sParsedOpt = sParsedOpt.replace(`$${aOpt}$`, aCommonOpt.isDataZoom ? JSON.stringify([DATA_ZOOM_SLIDER]) : false);
-        else if (aOpt === 'title') sParsedOpt = sParsedOpt.replace(`"$${aOpt}$"`, literalReplacement(aCommonOpt.isInsideTitle ? JSON.stringify(aCommonOpt[aOpt]) : '""'));
-        else sParsedOpt = sParsedOpt.replace(`$${aOpt}$`, aCommonOpt[aOpt]);
+        else if (aOpt !== 'title') sParsedOpt = sParsedOpt.replace(`$${aOpt}$`, aCommonOpt[aOpt]);
     });
 
     const sResult = JSON.parse(sParsedOpt);
+    sResult.title.text = aCommonOpt.isInsideTitle ? aCommonOpt.title ?? '' : '';
     if (sResult.tooltip.show && sDataType === 'TIME_VALUE') {
         let sUnit = aCommonOpt['tooltipUnit'];
         if (compareVersions(aOpt.version, '1.0.1') < 0) {
@@ -406,10 +405,10 @@ const ParseOpt = (aChartType: string, aDataType: string, aTagList: any, aCommonO
     // Return Text chart
     if (aChartType === 'text') return { ...sResultOpt, ...aTypeOpt.series };
     if (aDataType === 'TIME_VALUE') {
-        const sTag = aTagList.filter((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE }) => aTag?.type === E_BLOCK_TYPE.STD);
-        const sTrxTag = aTagList.filter((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE }) => aTag?.type === E_BLOCK_TYPE.TRX);
+        const sTag = aTagList.filter((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE; sourceIndex?: number }) => aTag?.type === E_BLOCK_TYPE.STD);
+        const sTrxTag = aTagList.filter((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE; sourceIndex?: number }) => aTag?.type === E_BLOCK_TYPE.TRX);
 
-        const rBlock = sTag.map((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE }, aIdx: number) => {
+        const rBlock = sTag.map((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE; sourceIndex?: number }, aIdx: number) => {
             if (!aTag.useQuery && aChartType === E_CHART_TYPE.ADV_SCATTER) return {};
             return {
                 ...aTypeOpt.series,
@@ -417,12 +416,12 @@ const ParseOpt = (aChartType: string, aDataType: string, aTagList: any, aCommonO
                 name: aTag.name,
                 color: aTag.color,
                 xAxisIndex: 0,
-                yAxisIndex: sUseDualYAxis.length > 0 && sUseDualYAxis.includes(aIdx) ? 1 : 0,
+                yAxisIndex: sUseDualYAxis.length > 0 && sUseDualYAxis.includes(aTag.sourceIndex ?? aIdx) ? 1 : 0,
                 lineStyle: sIsVisualMap ? { color: ChartSeriesColorList[aIdx] } : null,
             };
         });
 
-        const rTrxBlock = sTrxTag.map((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE }, aIdx: number) => {
+        const rTrxBlock = sTrxTag.map((aTag: { name: string; color: string; useQuery: boolean; type: E_BLOCK_TYPE; sourceIndex?: number }, aIdx: number) => {
             if (!aTag.useQuery && aChartType === E_CHART_TYPE.ADV_SCATTER) return {};
             return {
                 ...aTypeOpt.series,
@@ -430,7 +429,7 @@ const ParseOpt = (aChartType: string, aDataType: string, aTagList: any, aCommonO
                 name: aTag.name,
                 color: aTag.color,
                 xAxisIndex: 0,
-                yAxisIndex: sUseDualYAxis.length > 0 && sUseDualYAxis.includes(aIdx + 100) ? 1 : 0,
+                yAxisIndex: sUseDualYAxis.length > 0 && sUseDualYAxis.includes(aTag.sourceIndex ?? aIdx + 100) ? 1 : 0,
                 lineStyle: sIsVisualMap ? { color: ChartSeriesColorList[aIdx] } : null,
             };
         });
@@ -562,7 +561,7 @@ const CheckXAxis = (xAxisOptions: any, aChartType: string, panelVersion: string,
     return sResult;
 };
 
-export const DashboardChartOptionParser = (aOptionInfo: any, aTagList: any, aTime: { startTime: number; endTime: number }) => {
+export const DashboardChartOptionParser = (aOptionInfo: any, aTagList: any, aTime: { startTime: number; endTime: number }, policy: { barMaxWidth?: 50 } = { barMaxWidth: 50 }) => {
     const sConvertedChartType = chartTypeConverter(aOptionInfo.type);
     const sUseDualYAxis = aOptionInfo.yAxisOptions.length === 2;
     const sTagList = aTagList.filter(Boolean);
@@ -586,6 +585,7 @@ export const DashboardChartOptionParser = (aOptionInfo: any, aTagList: any, aTim
         aTime,
         sUseValueXAxis
     );
+    if (sConvertedChartType === 'bar' && policy.barMaxWidth !== undefined) sTypeOpt.series.barMaxWidth = policy.barMaxWidth;
     const sParsedOpt = ParseOpt(
         sConvertedChartType,
         SqlResDataType(sConvertedChartType),

@@ -3,8 +3,7 @@ import { axisValue, newestRowsSql, pathOf, type CatalogRange, type CatalogSchema
 import { sqlString } from '@/utils/queryText';
 import { nameSql } from '../import/newTable';
 import { tqlSqlLiteral } from '@/utils/sqlFormatter';
-import { formatCount, formatDuration, formatRange, formatValue, localZone, sharedStep, spokenRange, valueRange } from './catalogModel';
-import type { TagStats } from './RangeStats';
+import { formatCount, formatDuration, formatRange, formatValue, localZone, sharedStep, spokenRange, valueRange, type TagStats } from './catalogModel';
 
 // A range of some tags as worksheet cells (#1610): the .wrk format the worksheet editor already opens and runs.
 

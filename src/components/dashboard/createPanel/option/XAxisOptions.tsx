@@ -52,7 +52,7 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
 
     const getBlockList = useMemo((): any[] => {
         return (
-            pPanelOption?.blockList?.map((block: any, idx: number) => ({
+            pPanelOption?.blockList?.slice(0, 100).map((block: any, idx: number) => ({
                 name: block.customFullTyping.use
                     ? t('panel-block.custom.label')
                     : getChartSeriesName({

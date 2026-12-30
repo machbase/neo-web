@@ -232,6 +232,9 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
     );
 };
 
+// A login attempt changes the request session even if it fails. Only another logout restarts this timer.
+let sLogoutResetTimer: ReturnType<typeof setTimeout> | undefined;
+
 /** The account row and its menu (what the old icon column's Settings held). */
 const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pLoginChecked'>) => {
     const { t } = useTranslation();
@@ -262,8 +265,13 @@ const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pL
     }, [showLanguageSettings, run]);
 
     const logout = async () => {
+        if (sLogoutResetTimer !== undefined) clearTimeout(sLogoutResetTimer);
         // Must be set before logOut() so any 401 on inflight requests stays silent
         setUserInitiatedLogout(true);
+        sLogoutResetTimer = setTimeout(() => {
+            sLogoutResetTimer = undefined;
+            setUserInitiatedLogout(false);
+        }, 5000);
         exitTabSession(SessionExitReason.Logout);
         logOut({ sessionAlreadyEnded: true }).catch(() => {});
         // Disconnect WebSocket before navigating to prevent "Unable to connect to server." toast
@@ -271,7 +279,6 @@ const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pL
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
         sNavigate('/login');
-        setTimeout(() => setUserInitiatedLogout(false), 5000);
     };
 
     return (

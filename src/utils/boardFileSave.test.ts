@@ -1,10 +1,12 @@
 import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
-import { cancelAllPendingFileWrites, UncertainFileWriteError, queueFileWrite } from '@/api/repository/fileWriteQueue';
+import { moveFile } from '@/api/repository/fileTree';
+import { postFileList } from '@/api/repository/api';
+import { resetFileOperationsForTests, notifyExternalFolderChange, stampFileSnapshot, cancelAllPendingFileWrites, UncertainFileWriteError, queueFileWrite } from '@/api/repository/fileWriteQueue';
 import { hasPendingBoardSave, saveBoardFile } from './boardFileSave';
-import { applyFileSaveResult, applySaveAsResult, invalidateFileSaveResult, applyFileReadResult } from './boardSaveResult';
+import { applyFileMoveResult, applyFileSaveResult, applySaveAsResult, invalidateFileSaveResult, applyFileReadResult } from './boardSaveResult';
 import { isBoardSaved } from './boardSaveStatus';
-import { forgetFileIdentities, rememberFileIdentity, hasFileIdentity } from './fileIdentity';
+import { rememberDirectoryIdentity, forgetFileIdentities, rememberFileIdentity, hasFileIdentity } from './fileIdentity';
 
 jest.mock('@/api/core', () => ({__esModule: true, default: jest.fn()}));
 const http = jest.mocked(request);
@@ -229,7 +231,7 @@ test('Save As binding must not depend on pending writes to a separate cased file
  {id:'dest',name:'B.sql',path:'/',type:'sql',code:'OLD',savedCode:'OLD'},
  {id:'lower',name:'b.sql',path:'/',type:'sql',code:'LOWERDRAFT',savedCode:'LOWEROLD'}];
  const previous=new Map(boards.map(b=>[b.id,b])); const gate=deferred<void>();let sent=0;
- http.mockImplementation(async(c:any)=>{sent++;if(c.url==='/api/files/B.sql'){await gate.promise;return {success:true}};return {success:false}});
+ http.mockImplementation(async(c:any)=>{sent++;if(c.url==='/api/files/B.sql'){await gate.promise;return {success:true}}return {success:false}});
  const owner=boards[0];const a=saveBoardFile({board:owner,target:{path:'/',name:'B.sql'},saveAs:true,getSaveBoards:()=>boards,
  onSuccess:(submitted,context)=>{boards=applySaveAsResult(boards,{owner,target:{path:'/',name:'B.sql'},fileType:'sql',submitted,sourceIsCurrent:context.isLatestAction,confirmed:true,previousBoards:previous,isSaving:context.isSaving})},onUncertain:jest.fn()});
  for(let turn=0;turn<80 && (sent===0);turn++)await Promise.resolve();expect(sent===0).toBe(false);expect(sent).toBe(1);
@@ -272,4 +274,286 @@ test.each(['wrk','dsh','taz'])('%s terminal readback uses the filename even when
     });
     expect(await saveBoardFile({board:boards[0],getSaveBoards:()=>boards,onSuccess:jest.fn(),onUncertain:target=>{boards=invalidateFileSaveResult(boards,target??boards[0]);},onRead:loaded=>{loadedTypes.push(loaded.type);boards=applyFileReadResult(boards,loaded);}})).toBe(false);
     expect(loadedTypes).toEqual([type]);expect(isBoardSaved(boards[0])).toBe(true);expect(boards[0].id).toBe('tab-uuid-without-extension');
+});
+
+describe('dashboard observation guards', () => {
+    const start = () => {
+        const name = 'report.dsh', path = '/git/';
+        rememberFileIdentity(path + name, path + name);
+        return stampFileSnapshot({ id: 'ds', type: 'dsh', path, name, code: '', savedCode: '{}', dashboard: { panels: [] } }, path + name);
+    };
+    const write = (source: ReturnType<typeof start>, live = () => source, onSuccess = jest.fn()) =>
+        saveBoardFile({ board: source, getSaveBoards: () => [live()], onSuccess, onUncertain: jest.fn() });
+    test('a folder pull followed by rename cannot silently authorize a stale dashboard POST', async () => {
+        const opened = start();
+        await queueFileWrite('/git/', async () => ({ success: true }));
+        const [moved] = applyFileMoveResult([opened], () => '/git/moved.dsh');
+        rememberFileIdentity('/git/moved.dsh', '/git/moved.dsh');
+        expect(await write(moved)).toBe(false);
+        expect(http).not.toHaveBeenCalled();
+    });
+    test.each(['same','alias','different','none'])('the move transaction retains a previous folder change (%s)', async relation => {
+        let live = start();
+        rememberDirectoryIdentity('/git', '/git');
+        if (relation === 'alias') rememberDirectoryIdentity('/GIT', '/git');
+        if (relation === 'different') rememberDirectoryIdentity('/GIT', '/GIT');
+        if (relation !== 'none') {
+            await postFileList({ command: 'pull', url: 'local' }, relation === 'same' ? '/git' : '/GIT', '');
+        }
+        await moveFile('/git/report.dsh', '/git/moved.dsh', {
+            onMoved: ctx => { [live] = applyFileMoveResult([live], ctx.destination, undefined, ctx.versionBeforeMutation); },
+        });
+        expect(live.name).toBe('moved.dsh');
+        rememberFileIdentity('/git/moved.dsh', '/git/moved.dsh');
+        http.mockClear();
+        const allowed = relation === 'none' || relation === 'different';
+        expect(await write(live)).toBe(allowed);
+        expect(http.mock.calls.filter(([config]: any) => config.method === 'POST')).toHaveLength(allowed ? 1 : 0);
+    });
+    test('an AppStore folder change invalidates an auth retry and a subsequent save', async () => {
+        const original = start();
+        const path = '/public/package/';
+        const opened = stampFileSnapshot({ ...original, path }, path + original.name);
+        rememberFileIdentity(path + opened.name, path + opened.name);
+        http.mockImplementationOnce(async (config: any) => {
+            expect(config.canRetryFileRequest()).toBe(true);
+            notifyExternalFolderChange('/public/package');
+            expect(config.canRetryFileRequest()).toBe(false);
+            return { status: 401, headers: {}, data: { success: false } } as any;
+        });
+        expect(await write(opened)).toBe(false);
+        expect(await write(opened)).toBe(false);
+        expect(http.mock.calls.filter(([config]: any) => config.method === 'POST')).toHaveLength(1);
+    });
+    test('a failed write does not admit the next queued dashboard save', async () => {
+        const live = start();
+        http.mockResolvedValueOnce({ success: false, reason: 'write rejected' });
+        expect(await Promise.all([write(live), write(live)])).toEqual([false, false]);
+        expect(http.mock.calls.filter(([config]: any) => config.method === 'POST')).toHaveLength(1);
+    });
+    test('a newer mismatched file read cannot authorize a queued POST', async () => {
+        const opened = start();
+        const [updated] = applyFileReadResult([opened], { ...opened, savedCode: 'external' });
+        expect(await write(opened, () => updated)).toBe(false);
+        expect(await write(updated)).toBe(false);
+        expect(http).not.toHaveBeenCalled();
+    });
+    test('a package write during an in-flight request cannot authorize the queued save behind it', async () => {
+        let live = start();
+        const first = deferred<any>();
+        http.mockImplementationOnce(() => first.promise);
+        const submit = () => write(live, () => live, jest.fn((submitted, ctx) => {
+            [live] = applyFileSaveResult([live], live, 'dsh', submitted, ctx.observation);
+        }));
+        const sent = submit();
+        const queued = submit();
+        for (let i = 0; i < 30 && !http.mock.calls.length; i++) await Promise.resolve();
+        expect(http).toHaveBeenCalledTimes(1);
+        notifyExternalFolderChange('/git');
+        first.resolve({ success: true });
+        expect(await sent).toBe(true);
+        expect(await queued).toBe(false);
+        expect(await submit()).toBe(false);
+        expect(http).toHaveBeenCalledTimes(1);
+    });
+    test('a late case alias inspection cannot bypass a stale dashboard baseline', async () => {
+        const opened = start();
+        notifyExternalFolderChange('/git/');
+        const alias = { path: '/git/', name: 'REPORT.DSH' };
+        const result = await saveBoardFile({
+            board: opened, target: alias, saveAs: true, getSaveBoards: () => [opened],
+            beforeWrite: async () => {
+                rememberFileIdentity(alias.path + alias.name, opened.path + opened.name);
+                return true;
+            },
+            onSuccess: jest.fn(), onUncertain: jest.fn(),
+        });
+        expect(result).toBe(false);
+        expect(http.mock.calls.filter(([cfg]: any) => cfg.method === 'POST')).toHaveLength(0);
+    });
+    test('successful self-pipelined A then B reach the same file in order', async () => {
+        let live = start();
+        const submit = (title: string) => {
+            const source = { ...live, dashboard: { ...live.dashboard, title } };
+            return write(source, () => live, jest.fn((submitted, ctx) => {
+                [live] = applyFileSaveResult([live], source, 'dsh', submitted, ctx.observation);
+            }));
+        };
+        expect(await Promise.all([submit('A'), submit('B')])).toEqual([true, true]);
+        expect(http.mock.calls.map(([config]: any) => config.data.dashboard.title)).toEqual(['A', 'B']);
+    });
+});
+
+describe('dashboard rejection readback against live tabs', () => {
+    const file = { path: '/reject/', name: 'report.dsh' };
+    const path = file.path + file.name;
+    const data = (title: string) => ({ title, panels: [] });
+    const open = (id: string, title: string) => stampFileSnapshot({
+        ...file, id, type: 'dsh', code: '', dashboard: data('LOCAL-A'), savedCode: JSON.stringify(data(title)),
+    }, path);
+    const setup = () => {
+        rememberFileIdentity(path, path);
+        let tabs = [open('owner', 'OLD'), open('peer', 'DIFFERENT')];
+        const submit = () => saveBoardFile({
+            board: tabs[0], getSaveBoards: () => tabs, getRemountRevision: () => 0,
+            onSuccess: (submitted, ctx) => { tabs = applyFileSaveResult(tabs, file, 'dsh', submitted, ctx.observation); },
+            onRead: (loaded, observation) => { tabs = applyFileReadResult(tabs, loaded, observation); },
+            onUncertain: (target = file) => { tabs = invalidateFileSaveResult(tabs, target); },
+        });
+        const edit = () => { tabs = [{ ...tabs[0], dashboard: data('LOCAL-B') }, tabs[1]]; };
+        return { submit, edit, get tabs() { return tabs; } };
+    };
+
+    test.each([401, 403])('HTTP %i preserves the original comparison for each tab and blocks queued saves', async status => {
+        for (const [external, title] of [[true, 'EXTERNAL'], [true, 'OLD'], [false, 'EXTERNAL'], [false, 'OLD']] as const) {
+            http.mockClear();
+            const view = setup();
+            const sent = deferred<void>(), response = deferred<void>();
+            let disk = data('OLD'), posts = 0;
+            http.mockImplementation(async (config: any) => {
+                if (config.method === 'GET') return JSON.stringify({ dashboard: disk });
+                if (++posts === 1) {
+                    sent.resolve();
+                    await response.promise;
+                    return { status, headers: {}, data: { success: false, reason: 'denied' } };
+                }
+                disk = config.data.dashboard;
+                return { success: true };
+            });
+            const a = view.submit();
+            await sent.promise;
+            view.edit();
+            const b = view.submit();
+            if (external) notifyExternalFolderChange(file.path);
+            disk = data(title);
+            response.resolve();
+            expect(await Promise.all([a, b])).toEqual([false, false]);
+            const conflict = external || title !== 'OLD';
+            expect(view.tabs[0].dashboard).toEqual(data('LOCAL-B'));
+            expect(view.tabs[0].savedCode).toBe(JSON.stringify(disk));
+            const conflicts = view.tabs.map(tab => !!tab.savedBaseline.conflict);
+            const retry = await view.submit();
+            expect({ conflicts, retry, disk, requests: http.mock.calls.map(([c]: any) => c.method) }).toEqual({
+                conflicts: [conflict, true], retry: !conflict, disk: data(conflict ? title : 'LOCAL-B'),
+                requests: conflict ? ['POST', 'GET'] : ['POST', 'GET', 'POST'],
+            });
+        }
+    });
+
+    test('a new folder change while reading back the same bytes still blocks retry', async () => {
+        const view = setup();
+        http.mockResolvedValueOnce({ status: 403, headers: {}, data: { success: false } } as any)
+            .mockImplementationOnce(async () => {
+                notifyExternalFolderChange(file.path);
+                return JSON.stringify({ dashboard: data('OLD') }) as any;
+            })
+            .mockResolvedValueOnce(JSON.stringify({ dashboard: data('OLD') }) as any);
+        expect(await view.submit()).toBe(false);
+        expect(view.tabs[0].savedBaseline.conflict).toBe(true);
+        expect(await view.submit()).toBe(false);
+        expect(http.mock.calls.map(([c]: any) => c.method)).toEqual(['POST', 'GET', 'GET']);
+    });
+
+    test('a failed rejection readback leaves the draft unconfirmed and blocks retry', async () => {
+        const view = setup();
+        http.mockResolvedValue({ status: 401, headers: {}, data: { success: false, reason: 'expired' } } as any);
+        expect(await view.submit()).toBe(false);
+        expect(view.tabs[0]).toMatchObject({ dashboard: data('LOCAL-A'), savedBaseline: { status: 'unconfirmed' } });
+        expect(await view.submit()).toBe(false);
+        expect(http.mock.calls.map(([c]: any) => c.method)).toEqual(['POST', 'GET']);
+    });
+
+    test('an auth rejection without a confirmed baseline cannot authorize a blind retry', async () => {
+        const view = setup();
+        Reflect.deleteProperty(view.tabs[0], 'savedBaseline');
+        http.mockResolvedValueOnce({ status: 401, headers: {}, data: { success: false } } as any)
+            .mockResolvedValueOnce(JSON.stringify({ dashboard: data('OLD') }) as any);
+        expect(await view.submit()).toBe(false);
+        expect(view.tabs[0].savedBaseline.conflict).toBe(true);
+        expect(await view.submit()).toBe(false);
+        expect(http.mock.calls.map(([c]: any) => c.method)).toEqual(['POST', 'GET']);
+    });
+
+    test('a late unresolved case alias cannot trigger any GET after a lost response', async () => {
+        const view = setup();
+        http.mockImplementationOnce(async () => {
+            view.tabs.push({ ...open('alias', 'OLD'), name: 'Report.DSH' });
+            return { status: 503, headers: {}, data: { success: false } } as any;
+        });
+        try {
+            await expect(view.submit()).rejects.toBeInstanceOf(UncertainFileWriteError);
+            expect(view.tabs[2]).toMatchObject({ savedCode: false, savedBaseline: { status: 'unconfirmed' } });
+            expect(http.mock.calls.map(([c]: any) => c.method)).toEqual(['POST']);
+        } finally { resetFileOperationsForTests(); }
+    });
+
+    test.each([502, 503, 504, 500, 'transport'])('unknown %s never reads back or retries', async status => {
+        const view = setup();
+        http.mockResolvedValueOnce((status === 'transport' ? { isAxiosError: true, message: 'lost' } :
+            { status, headers: {}, data: status === 500 ? 'unknown' : { success: false } }) as any);
+        try {
+            const a = view.submit();
+            view.edit();
+            const b = view.submit();
+            await expect(a).rejects.toBeInstanceOf(UncertainFileWriteError);
+            expect(await b).toBe(false);
+            expect(await view.submit()).toBe(false);
+            expect(view.tabs[0]).toMatchObject({ dashboard: data('LOCAL-B'), savedCode: false, savedBaseline: { status: 'unconfirmed' } });
+            expect(http.mock.calls.map(([c]: any) => c.method)).toEqual(['POST']);
+        } finally { resetFileOperationsForTests(); }
+    });
+});
+
+describe('dashboard alias readback', () => {
+    const file = { name: 'auto.dsh', path: '/' };
+    const disk = { title: 'DRAFT', panels: [] };
+    const rejected = (status: number) => ({ status, headers: {}, data: { success: false, reason: 'failed' } });
+    const start = (status: number, external: boolean) => {
+        rememberFileIdentity('/auto.dsh', '/auto.dsh');
+        const writer = stampFileSnapshot({ ...file, id: 'writer', type: 'dsh', code: '', savedCode: 'OLD', dashboard: disk }, '/auto.dsh');
+        let tabs = [writer];
+        const onFailure = jest.fn();
+        const aliasRead = jest.fn();
+        http.mockImplementation(async (config: any) => {
+            if (config.method === 'POST') {
+                tabs.push({ ...writer, id: 'alias', name: 'AUTO.DSH', dashboard: { ...disk, title: 'NEW' } });
+                return status === 200 ? { success: true } : rejected(status);
+            }
+            if (config.url === '/api/files/') return rejected(500);
+            if (external && config.url.endsWith('/AUTO.DSH')) { external = false; notifyExternalFolderChange('/'); }
+            return JSON.stringify({ dashboard: disk });
+        });
+        const save = (index: number) => saveBoardFile({
+            board: tabs[index], getSaveBoards: () => tabs, onFailure,
+            onSuccess: (submitted, ctx) => { tabs = applyFileSaveResult(tabs, file, 'dsh', submitted, ctx.observation); },
+            onUncertain: (target = file) => { tabs = invalidateFileSaveResult(tabs, target); },
+            onRead: (loaded, observation) => {
+                if (loaded.name === 'AUTO.DSH') aliasRead(observation);
+                tabs = applyFileReadResult(tabs, loaded, observation);
+            },
+        });
+        return { save, onFailure, aliasRead, get tabs() { return tabs; } };
+    };
+
+    for (const external of [false, true]) test.each([200, 401, 403, 500])('HTTP %i alias rechecks the guard after GET (external=' + external + ')', async status => {
+        const view = start(status, external);
+        expect(await view.save(0)).toBe(status === 200);
+        expect(view.aliasRead).toHaveBeenCalledTimes(1);
+        const [read] = view.aliasRead.mock.calls[0];
+        expect([read.writerId, !!read.conflict, !!read.requiresConfirmedBaseline]).toEqual([undefined, external, status === 401 || status === 403]);
+        expect(view.tabs[1]).toMatchObject({ dashboard: { title: 'NEW' }, savedCode: JSON.stringify(disk), savedBaseline: { conflict: true } });
+        expect(!!view.tabs[0].savedBaseline.conflict).toBe(status !== 200 && (external || status !== 500));
+    });
+
+    test('a blocked alias retry after 503 reports exactly once without any requests', async () => {
+        const view = start(503, false);
+        try {
+            await expect(view.save(0)).rejects.toBeInstanceOf(UncertainFileWriteError);
+            http.mockClear();
+            expect(await view.save(1)).toBe(false);
+            expect(view.onFailure).toHaveBeenCalledTimes(1);
+            expect(view.onFailure).toHaveBeenCalledWith(expect.any(String), { code: 'unconfirmed', fallbackUsed: true });
+            expect(http).not.toHaveBeenCalled();
+        } finally { resetFileOperationsForTests(); }
+    });
 });

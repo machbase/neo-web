@@ -11,6 +11,9 @@ import { stepReadManifest } from './steps/readManifest';
 import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext } from './types';
 
+jest.mock('@/extensions/assetWriter', () => ({
+    preparePublication: jest.fn(), publishAssets: jest.fn(), unpublish: jest.fn(), deleteRegistration: jest.fn(), deleteAssets: jest.fn(),
+}));
 jest.mock('./steps/archiveExtract', () => ({ stepArchiveExtract: jest.fn() }));
 jest.mock('./steps/pkgCopy', () => ({ stepPkgCopy: jest.fn() }));
 jest.mock('./steps/readManifest', () => ({ stepReadManifest: jest.fn() }));

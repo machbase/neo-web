@@ -1,19 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import { Page, Input as DSInput } from '@/design-system/components';
 
-export const Duration = ({ pBlockInfo, pSetPanelOption }: { pBlockInfo: any; pSetPanelOption: any }) => {
+import type { BlockProps } from './Block/types';
+
+export const Duration = ({ pBlockInfo, pSetPanelOption, rowKey, rowIndex, pBlockOrder }: Pick<BlockProps, 'pBlockInfo' | 'pSetPanelOption' | 'rowKey' | 'rowIndex' | 'pBlockOrder'>) => {
     const { t } = useTranslation();
     const sDurationRegex = /^[0-9smhdwMy+-]+$/;
     const handleOption = (e: any, target: string) => {
         if (!sDurationRegex.test(e.target.value) && e.target.value !== '') return;
-        const sTmpBlockInfo = JSON.parse(JSON.stringify(pBlockInfo));
-        sTmpBlockInfo.duration[target] = e.target.value;
+        const value = e.target.value;
         pSetPanelOption((prev: any) => {
-            const updateBlockList = prev.blockList.map((aBlock: any) => {
-                if (aBlock.id === pBlockInfo.id) return sTmpBlockInfo;
-                else return aBlock;
-            });
-            return { ...prev, blockList: updateBlockList };
+            const index = rowKey && rowIndex ? rowIndex(rowKey) : pBlockOrder;
+            if (index < 0 || !prev.blockList?.[index]) return prev;
+            const blockList = [...prev.blockList];
+            const current = blockList[index];
+            blockList[index] = { ...current, duration: { ...current.duration, [target]: value } };
+            return { ...prev, blockList };
         });
     };
 

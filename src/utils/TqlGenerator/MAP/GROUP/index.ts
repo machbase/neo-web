@@ -1,4 +1,4 @@
-import { E_TQL_MAP } from '..';
+import { E_TQL_MAP } from '@/utils/TqlGenerator/MAP/types';
 
 export enum E_TQL_GROUP_UTILS {
     BY = 'BY',

@@ -7,7 +7,7 @@ import Dashboard from './DashboardView';
 
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
 jest.mock('@/public-dashboard/api/repository/machiot', () => ({ executeQuery: jest.fn().mockResolvedValue({ success: false }) }));
-jest.mock('@/components/dashboard/panels/Panel', () => () => null);
+jest.mock('@/components/dashboard/panels/StandalonePanel', () => () => null);
 jest.mock('@/public-dashboard/components/panels/Panel', () => () => null);
 
 it.each([Dashboard, PublicDashboard])('keeps a damaged board distinct from a missing file across language changes', async (View) => {

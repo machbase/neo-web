@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { RecoilRoot } from 'recoil';
-import Panel from '@/components/dashboard/panels/Panel';
+import Panel from '@/components/dashboard/panels/StandalonePanel';
 import { getFiles } from '@/api/repository/fileTree';
 import { rpcMarkdownRender } from '@/api/repository/markdown';
 import { rpcMarkdownRender as renderPublic } from '@/public-dashboard/api/repository/api';
@@ -15,7 +15,8 @@ jest.mock('@/api/repository/markdown', () => ({ rpcMarkdownRender: jest.fn() }))
 jest.mock('@/public-dashboard/api/repository/api', () => ({ rpcMarkdownRender: jest.fn() }));
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
-jest.mock('@/api/repository/machiot', () => ({ getTqlScripts: (path: string) => mockSink(path) }));
+jest.mock('@/api/repository/machiot', () => ({ fetchRollupVersion: async () => 'RECENT',
+    getRollupTableList: async () => ({ tables: [], version: 'RECENT', db: 'MACHBASEDB' }), getTqlScripts: (path: string) => mockSink(path) }));
 jest.mock('@/public-dashboard/api/repository/machiot', () => ({
     executeQuery: jest.fn().mockResolvedValue({ success: false }),
     getTqlScripts: (path: string) => mockSink(path),

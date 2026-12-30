@@ -1,8 +1,10 @@
+@use './extensionPanelBody';
 @use '@/design-system/tokens' as t;
 @import '/src/assets/scss/theme.scss';
 
 .panel-wrap {
     border: t.$border-default;
+    background-color: t.$bg-primary;
     border-radius: t.$border-radius-base;
     width: 100%;
     height: 100%;
@@ -25,13 +27,34 @@
         &:hover {
             cursor: grab;
         }
+        &--readonly {
+            pointer-events: none;
+
+            button {
+                pointer-events: auto;
+            }
+        }
     }
     .draggable-panel-header-menu-icon {
         display: flex;
         margin-right: 4px;
     }
     .draggable-panel-header-menu-icon:hover {
-        background-color: var(--neo-toolbar-hover-bg, rgba(255, 255, 255, 0.13));
+        background-color: t.$toolbar-hover-bg;
         border-radius: t.$border-radius-base;
+    }
+}
+
+.panel-wrap .public-panel-refresh {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+
+    > * {
+        pointer-events: auto;
     }
 }

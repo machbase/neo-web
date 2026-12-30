@@ -24,6 +24,7 @@ import {
     type PanelSeriesSourceColumns,
 } from '../seriesModel';
 import type { RangeExpressionInput } from '../rangeExpression/rangeModel';
+import { normalizeTagAnalyzerRangeValue } from '../rangeExpression/rangeInput';
 
 export function createTagAnalyzerBoardFromDashboard({
     name,
@@ -41,6 +42,7 @@ export function createTagAnalyzerBoardFromDashboard({
         }),
     );
 
+    const numericAxis = isNumericBaseTimeSourceColumns(sPanelSeriesList[0]?.sourceColumns);
     return createTazBoardFromTimeRange({
         id: getId(),
         path: '',
@@ -48,8 +50,8 @@ export function createTagAnalyzerBoardFromDashboard({
         chartTitle: name,
         seriesList: sPanelSeriesList,
         timeRange: {
-            start: normalizeTagAnalyzerRangeValue(timeRange?.start),
-            end: normalizeTagAnalyzerRangeValue(timeRange?.end),
+            start: normalizeTagAnalyzerRangeValue(timeRange?.start, numericAxis),
+            end: normalizeTagAnalyzerRangeValue(timeRange?.end, numericAxis),
         },
     });
 }
@@ -164,10 +166,6 @@ type DatabaseTagAnalyzerBoardOptions = {
     table: string;
     sourceColumns: PanelSeriesSourceColumns;
 };
-
-function normalizeTagAnalyzerRangeValue(value: unknown): string {
-    return value === undefined || value === null ? '' : String(value);
-}
 
 const NEO_PACKAGE_MESSAGE_SOURCE = 'neo-package';
 const OPEN_TAG_ANALYZER_MESSAGE_TYPE = 'neo.openTagAnalyzer';

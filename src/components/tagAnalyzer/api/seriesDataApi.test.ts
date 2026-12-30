@@ -1,4 +1,6 @@
 import request from '@/api/core';
+import { invalidateRequestSession } from '@/api/core/requestSession';
+import { validateSeriesSchema } from './seriesSchemaValidation';
 import { TimeUnit } from '../rangeExpression/intervalResolver';
 import {
     PanelSeriesCalculationMode,
@@ -43,6 +45,36 @@ const NUMERIC_SERIES: PanelSeriesDefinition = {
     },
 };
 const RANGE = { start: 0, end: 100 };
+
+it('shares ARRAY column reads within one login but starts a new read when the same user logs in again', async () => {
+    const source = { ...SERIES.sourceColumns, arrayType: 145, arrayIndex: 0 };
+    const read = () => validateSeriesSchema('SYS.TAG', source);
+    const columns = { success: true, data: { rows: [['VALUE', 145, 0]] } };
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => { finish = resolve; });
+    mockedRequest.mockReset()
+        .mockImplementationOnce(async () => { await delayed; return columns; })
+        .mockResolvedValueOnce(columns)
+        .mockResolvedValueOnce({ data: { success: true, data: { rows: [[145, 2, 0, 0]] } } });
+    localStorage.setItem('accessToken', 'mock.' + btoa(JSON.stringify({ sub: 'SYS' })) + '.test');
+    try {
+        const previous = read().catch(error => error);
+        await Promise.resolve();
+        expect(mockedRequest).toHaveBeenCalledTimes(1);
+        invalidateRequestSession();
+        const current = Promise.all([read(), read()]);
+        finish();
+        await expect(current).resolves.toEqual([
+            expect.objectContaining({ arrayMetadata: expect.objectContaining({ cardinality: 2 }) }),
+            expect.objectContaining({ arrayMetadata: expect.objectContaining({ cardinality: 2 }) }),
+        ]);
+        expect(await previous).toBeInstanceOf(SeriesSchemaError);
+        expect(mockedRequest).toHaveBeenCalledTimes(3);
+    } finally {
+        finish();
+        localStorage.removeItem('accessToken');
+    }
+});
 
 describe('seriesDataApi.fetchSeriesRows', () => {
     beforeEach(() => {

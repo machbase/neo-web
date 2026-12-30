@@ -6,6 +6,7 @@ import type { EChartsType as NativeEChartsType } from 'echarts/core';
 import type { AxisRange } from '../rangeExpression/rangeModel';
 import { getRangeWidth, isSameRange } from '../rangeExpression/rangeArithmetic';
 import { createNonEmptyAxisRange } from '../rangeExpression/rangeBuilder';
+import { snapTimeRangeForInteraction } from '../panel/rangeControl/rangeTransitions';
 import { asRecord } from '../objectGuards';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { isAnnotationLabelSeries, isHighlightLabelSeries } from './chartMarkupOptions';
@@ -412,7 +413,17 @@ export function useChartInteraction({
                 return;
             }
 
-            rangeActions.setMainRange(sRange);
+            const sSliderSource =
+                Number.isInteger(navigatorRange.start) && Number.isInteger(navigatorRange.end)
+                    ? mainRange
+                    : navigatorRange;
+            rangeActions.setMainRange(
+                snapTimeRangeForInteraction(
+                    sRange,
+                    sSliderSource,
+                    isNumericXAxis ? 'numeric' : 'time',
+                ),
+            );
         },
         brushEnd: (params: EChartBrushPayload) => {
             const sRange = extractBrushRange(params, isNumericXAxis);
@@ -445,7 +456,13 @@ export function useChartInteraction({
                     return;
                 }
 
-                rangeActions.setMainRange(sRange);
+                rangeActions.setMainRange(
+                    snapTimeRangeForInteraction(
+                        sRange,
+                        mainRange,
+                        isNumericXAxis ? 'numeric' : 'time',
+                    ),
+                );
             });
         },
         legendselectchanged: (params: PanelChartLegendChangePayload) => {
@@ -989,10 +1006,14 @@ function usePanelChartWheelZoom({
             const sNextStart = sAnchorTime - sNextWidth * sAnchorRatio;
 
             setMainRange(
-                {
-                    start: sNextStart,
-                    end: sNextStart + sNextWidth,
-                },
+                snapTimeRangeForInteraction(
+                    {
+                        start: sNextStart,
+                        end: sNextStart + sNextWidth,
+                    },
+                    mainRange,
+                    isNumericXAxis ? 'numeric' : 'time',
+                ),
             );
         };
 

@@ -1,4 +1,6 @@
 import { buildPanelOptionForType } from './dashboardPanelTypeChange';
+import { collapsedFilters, collapsedTagCondition, GetFilterWhere } from './dashboardConditions';
+import { variableMatcher } from './dashboardVariableText';
 import { DefaultChartOption, DefaultCommonOption, DefaultTagTableOption, getDefaultSeriesOption } from './eChartHelper';
 
 /**
@@ -24,6 +26,58 @@ const deepFreeze = (aValue: any) => {
     }
     return aValue;
 };
+
+describe('Pie to Geomap', () => {
+    const hidden = { id: 'first', column: 'NAME', operator: 'in', value: 'OLD', typingValue: 'OLD', useTyping: true, useFilter: false };
+    test.each(['tag', 'vir_tag', 'log', 'view', 'transaction'])('expands just the effective %s condition', type => {
+        const panel = seedPanel();
+        const block = { ...seedBlock(), type, name: 'NAME', useCustom: false, tag: "A,B's", tableInfo: [['NAME', 5]],
+            filter: [hidden, { ...hidden, id: 'second', useFilter: true }] };
+        const original = deepFreeze({ ...panel, type: 'Pie', blockList: [block] });
+        const before = structuredClone(original);
+        const [next] = buildPanelOptionForType(original, 'Geomap', 'edit').blockList;
+        expect(next.useCustom).toBe(true);
+        expect(next.filter).toHaveLength(1);
+        expect(next.filter[0]).toMatchObject({ id: 'first', useTyping: false });
+        const where = GetFilterWhere(collapsedFilters(block), false, block);
+        expect(GetFilterWhere(next.filter, true, next)).toBe(where);
+        expect(next.filter[0].typingValue).toBe(where);
+        expect(next.filter[0].useFilter).toBe(Boolean(where));
+        expect(original).toEqual(before);
+    });
+
+    test.each([
+        ["'T2'", "'T2'"], ["'A','B'", "'A','B'"], ['{{tag}}', "'T2'"],
+        ['T 1', "'T 1'"], ['A-B', "'A-B'"], ["A,B's", "'A,B''s'"],
+        ['1,2', '1,2'], ['42', '42'], ["UPPER('a')", "UPPER('a')"],
+    ])('keeps the same condition for %s with no column metadata', (tag, expected) => {
+        const block = { ...seedBlock(), name: 'DEVICE', useCustom: false, tag, tableInfo: [], filter: [hidden] };
+        const panel = deepFreeze({ ...seedPanel(), type: 'Pie', blockList: [block] });
+        const before = structuredClone(panel);
+        const variables = variableMatcher([{ key: '{{tag}}', value: "'T2'" }]);
+        const [next] = buildPanelOptionForType(panel, 'Geomap', 'edit').blockList;
+        const where = 'DEVICE in (' + expected + ')';
+        expect(GetFilterWhere(collapsedFilters(block), false, block, variables)).toBe(where);
+        expect(GetFilterWhere(next.filter, true, next, variables)).toBe(where);
+        const preview = tag === '{{tag}}' ? "'{{tag}}'" : expected;
+        expect(next.filter[0].typingValue).toBe('DEVICE in (' + preview + ')');
+        expect(collapsedTagCondition(block)).toBe('DEVICE IN (' + preview + ')');
+        expect(panel).toEqual(before);
+    });
+
+    test.each(['', undefined, null])('leaves one blank form row for %p', tag => {
+        const panel = deepFreeze({ ...seedPanel(), type: 'Pie', blockList: [{ ...seedBlock(), tag, useCustom: false, filter: [hidden] }] });
+        const [next] = buildPanelOptionForType(panel, 'Geomap', 'edit').blockList;
+        expect(next.filter).toEqual([expect.objectContaining({ id: 'first', value: '', typingValue: '', useFilter: false, useTyping: false })]);
+    });
+
+    test.each(['', '   ', 'NAME like \'old%\''])('keeps expanded SQL %p in charge', typingValue => {
+        const filter = [{ ...hidden, typingValue }];
+        const panel = deepFreeze({ ...seedPanel(), type: 'Pie', blockList: [{ ...seedBlock(), useCustom: true, filter }] });
+        const [next] = buildPanelOptionForType(panel, 'Geomap', 'edit').blockList;
+        expect(next.filter).toEqual(filter);
+    });
+});
 
 describe('a chart type change never writes through to the shared defaults', () => {
     /**

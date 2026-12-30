@@ -9,10 +9,10 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 export const useOpenTableInfo = () => {
     const { openTable } = useExplorerTabs();
     return async (aName: string) => {
-        const sList: { data?: { rows?: STR_NUM_ARR_TYPE[] } } | undefined = await getTableList().catch(() => undefined);
+        const sList = await getTableList().catch(() => undefined);
         const sTable = sList?.data?.rows?.find(
             (aRow) => [E_TABLE_INFO.DB_NM, E_TABLE_INFO.USER_NM, E_TABLE_INFO.TB_NM].map((aIndex) => aRow[aIndex]).join('.') === ownTable(aName),
-        );
+        ) as STR_NUM_ARR_TYPE | undefined;
         if (sTable) openTable(accountName(), sTable);
         else showTranslatedToast(Toast.error, (t) => t('workspace.setup.open-table.error', { name: aName }));
     };

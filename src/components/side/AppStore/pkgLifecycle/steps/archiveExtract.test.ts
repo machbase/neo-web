@@ -16,11 +16,12 @@
 
 import { stepArchiveExtract, ARCHIVE_STAGING_PREFIX, EXTRACT_SCRIPT } from './archiveExtract';
 import { ARCHIVE_SCRIPT_PRELUDE } from '../archiveScript';
-import { runScript } from '../script';
+import { jobRequest } from '@/extensions/jobs';
 import { waitForPkgInstalled, ARCHIVE_PROBE_ATTEMPTS, ARCHIVE_PROBE_DELAY_MS } from '../fsProbe';
 import {
     asArrayBuffer,
     binaryEntry,
+    fileEntry,
     createArchiveRuntimeFake,
     entriesFor,
     entryBytes,
@@ -31,19 +32,20 @@ import {
 } from '../archiveRuntimeFake';
 import type { LifecycleContext } from '../types';
 
-jest.mock('../script', () => ({ runScript: jest.fn() }));
+jest.mock('@/extensions/jobs', () => ({ ...jest.requireActual('@/extensions/jobs'), jobRequest: jest.fn() }));
 jest.mock('../fsProbe', () => ({
     ...jest.requireActual('../fsProbe'),
     waitForPkgInstalled: jest.fn(),
 }));
 
-const mockRunScript = runScript as jest.MockedFunction<typeof runScript>;
+const mockRunScript = jobRequest as jest.Mock;
 const mockWait = waitForPkgInstalled as jest.MockedFunction<typeof waitForPkgInstalled>;
 
 const makeCtx = (over: Partial<LifecycleContext> = {}): LifecycleContext => ({
     appName: 'pkg-a',
     fullName: 'machbase/pkg-a',
     source: 'local',
+    job: { installName: 'pkg-a', jobId: '12345678-1234-4123-8123-123456789abc', generation: 'gen', owner: 'owner' },
     // THE VERSION, and the only thing the browser says about which file to use.
     tag: '1.2.3',
     logs: [],
@@ -108,6 +110,7 @@ interface ExtractOptions {
      */
     renameFails?: string;
     /** A dest-relative path whose write throws — a copy that dies halfway. */
+    stagedManifest?: Record<string, string>;
     copyFailsAt?: string;
     /** Another window's install puts dest there between this run's check and its switch. */
     takenMeanwhile?: boolean;
@@ -222,6 +225,10 @@ const execExtractScript = (
             // `.` and `..` are REAL entries in this runtime.
             return ['.', '..', ...names];
         },
+        lstatSync: (p: string) => {
+            if (!dirs.has(p) && !files.has(p)) throw new Error(`ENOENT: ${p}`);
+            return { isDirectory: () => dirs.has(p), isFile: () => files.has(p), isSymbolicLink: () => false };
+        },
         statSync: (p: string) => {
             if (!dirs.has(p) && !files.has(p)) throw new Error(`ENOENT: ${p}`);
             // `isDirectory` is a FUNCTION here, not a boolean.
@@ -240,6 +247,7 @@ const execExtractScript = (
                 new Uint8Array(ab).set(bytes);
                 return ab;
             }
+            if (opts.stagedManifest && own(p).startsWith(staging + '/') && p.endsWith('/package.json')) return JSON.stringify(opts.stagedManifest);
             const body = files.get(p);
             if (body === undefined) throw new Error(`ENOENT: ${p}`);
             return toUtf8(body);
@@ -306,7 +314,6 @@ const execExtractScript = (
 
     let thrown: unknown;
     try {
-        // eslint-disable-next-line no-new-func
         new Function('require', '$', EXTRACT_SCRIPT)(requireMock, $);
     } catch (e) {
         thrown = e;
@@ -577,68 +584,19 @@ describe('EXTRACT_SCRIPT — the server-side half, run for real', () => {
         expect(run.calls.some((c) => c.startsWith('rename ') || c.startsWith('copy ') || removesDest(c))).toBe(false);
     });
 
-    // THE STRUCTURAL GATE still runs after the lookup, and these fixtures are how
-    // it can be reached: the archive advertises one thing to the lookup and
-    // unpacks another, i.e. the file changed underneath the catalog. That is
-    // precisely what the gate is for.
-    const advertisedAsDbus = (extracts: FakeTree): Record<string, FakeArchive> => ({
-        'neo-pkg-dbus.zip': { ...pkgArchive('neo-pkg-dbus-main', 'neo-pkg-dbus', '1.0.0'), entriesOnReread: entriesFor('zip', extracts) },
+    test('an archive replaced after scanning cannot change the bytes selected for installation', () => {
+        const result = runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, {
+            'neo-pkg-dbus.zip': { ...dbusArchives()['neo-pkg-dbus.zip'], entriesOnReread: entriesFor('zip', pkgTree('root', 'neo-pkg-other', '2.0.0')) },
+        }, { force: true });
+        expect(JSON.parse(result.dest.get('package.json')!)).toMatchObject({ name: 'neo-pkg-dbus', version: '1.0.0' });
     });
 
-    test('package.json.name !== the requested name aborts before anything reaches /work/public', () => {
-        expect(() =>
-            runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, advertisedAsDbus(pkgTree('root', 'neo-pkg-other', '1.0.0')))
-        ).toThrow("archive holds 'neo-pkg-other', expected 'neo-pkg-dbus'");
-    });
-
-    test('a root package.json with no name aborts', () => {
-        expect(() =>
-            runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, advertisedAsDbus({ files: { 'root/package.json': JSON.stringify({ version: '1.0.0' }) } }))
-        ).toThrow('archive package.json has no name');
-    });
-
-    test('two root entries abort — the archive is not one package', () => {
-        expect(() =>
-            runExtractScript(
-                { name: 'neo-pkg-dbus', version: '1.0.0' },
-                advertisedAsDbus({ files: { 'a/package.json': JSON.stringify({ name: 'neo-pkg-dbus' }), 'b/README.md': 'x' } })
-            )
-        ).toThrow('archive must contain exactly one root entry, found 2');
-    });
-
-    test('a missing ROOT package.json aborts even when a nested one exists', () => {
-        expect(() =>
-            runExtractScript(
-                { name: 'neo-pkg-dbus', version: '1.0.0' },
-                advertisedAsDbus({ files: { 'neo-pkg-dbus-main/cgi-bin/package.json': JSON.stringify({ name: 'neo-pkg-dbus' }) } })
-            )
-        ).toThrow('archive is missing package.json');
-    });
-
-    test('a root entry that is a plain file aborts', () => {
-        expect(() => runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, advertisedAsDbus({ files: { 'loose.txt': 'x' } }))).toThrow(
-            "archive root 'loose.txt' is not a directory"
-        );
-    });
-
-    // The traversal guard on the EXTRACTION side specifically: the archive was
-    // clean when the catalog read it and grew an escaping member before the
-    // install. Nothing is written, and staging is purged.
-    test('a member that escapes staging on the second read aborts the extraction', () => {
-        expect(() =>
-            runExtractScript(
-                { name: 'neo-pkg-dbus', version: '1.0.0' },
-                {
-                    'neo-pkg-dbus.zip': {
-                        ...pkgArchive('neo-pkg-dbus-main', 'neo-pkg-dbus', '1.0.0'),
-                        entriesOnReread: [
-                            ...entriesFor('zip', pkgTree('neo-pkg-dbus-main', 'neo-pkg-dbus', '1.0.0')),
-                            { name: '../evil.js', data: asArrayBuffer('pwned'), isDir: false },
-                        ],
-                    },
-                }
-            )
-        ).toThrow('cannot read neo-pkg-dbus.zip: archive entry escapes its directory: ../evil.js');
+    test('the version on disk is verified before merging', () => {
+        const { message, run } = runExtractFailure({ name: 'neo-pkg-dbus', version: '1.0.0' }, dbusArchives(), {
+            force: true, stagedManifest: { name: 'neo-pkg-dbus', version: '2.0.0' }, destFiles: { 'config.txt': 'keep' },
+        });
+        expect(message).toContain('archive version 2.0.0, expected 1.0.0');
+        expect(Object.fromEntries(run.dest)).toEqual({ 'config.txt': 'keep' });
     });
 
     test('onprem.json is neither read nor required anywhere in the script', () => {
@@ -953,23 +911,13 @@ describe.each(ALL_FORMATS)('EXTRACT_SCRIPT — %s', (format) => {
         expect(destBytes.get('conf/collector.json')).toBeDefined();
     });
 
-    // VALIDATION BEFORE MUTATION. Each fixture advertises a valid manifest to the
-    // lookup and unpacks something broken (the file changed underneath the
-    // catalog); the installed tree must come out byte-for-byte unchanged.
-    const advertisedAsDbus = (extracts: FakeTree): Record<string, FakeArchive> => ({
-        [fileName]: {
-            entries: entriesFor(format, pkgTree('neo-pkg-dbus-main', 'neo-pkg-dbus', '1.0.0')),
-            entriesOnReread: entriesFor(format, extracts),
-        },
-    });
-
     test.each([
         ['two root entries', { files: { 'a/package.json': JSON.stringify({ name: 'neo-pkg-dbus' }), 'b/README.md': 'x' } }],
         ['no root package.json', { files: { 'neo-pkg-dbus-main/cgi-bin/package.json': JSON.stringify({ name: 'neo-pkg-dbus' }) } }],
         ['a package.json naming another package', pkgTree('neo-pkg-dbus-main', 'neo-pkg-other', '1.0.0')],
     ])('update (force): %s aborts with the installed tree untouched', (_label, extracts) => {
         const before = previousInstall();
-        const { run } = runExtractFailure({ name: 'neo-pkg-dbus', version: '1.0.0' }, advertisedAsDbus(extracts as FakeTree), { force: true, ...before });
+        const { run } = runExtractFailure({ name: 'neo-pkg-dbus', version: '1.0.0' }, archivesOf(extracts as FakeTree), { force: true, ...before });
 
         expect(Object.fromEntries(run.dest)).toEqual(before.destFiles);
         expect(run.calls.some((c) => c.startsWith('rename ') || c.startsWith('copy ') || c.includes(`rm ${DEST}`))).toBe(false);
@@ -1137,7 +1085,7 @@ describe('EXTRACT_SCRIPT — the abort protocol', () => {
     test('staging is purged BEFORE the reason is yielded', () => {
         const { run } = runExtractFailure(
             { name: 'neo-pkg-dbus', version: '1.0.0' },
-            { 'neo-pkg-dbus.zip': { ...pkgArchive('neo-pkg-dbus-main', 'neo-pkg-dbus', '1.0.0'), entriesOnReread: [] } }
+            { 'neo-pkg-dbus.zip': { entries: [...dbusArchives()['neo-pkg-dbus.zip'].entries!, fileEntry('other/README', 'extra root')] } }
         );
 
         expect(run.calls).toContain(`rm ${ARCHIVE_STAGING_PREFIX}neo-pkg-dbus`);
@@ -1181,7 +1129,7 @@ describe('stepArchiveExtract', () => {
     beforeEach(() => jest.resetAllMocks());
 
     test('success: sends name + version (no path) and reports ok', async () => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'installed /work/public/pkg-a' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(true);
 
         const ctx = makeCtx();
@@ -1191,7 +1139,7 @@ describe('stepArchiveExtract', () => {
         await expect(stepArchiveExtract(ctx)).resolves.toEqual({ ok: true, log: 'installed /work/public/pkg-a' });
 
         expect(mockRunScript).toHaveBeenCalledTimes(1);
-        const [, params] = mockRunScript.mock.calls[0];
+        const [, , , params] = mockRunScript.mock.calls[0];
         expect(params).toEqual({
             // WHAT to install. The zip is the server's problem.
             name: 'pkg-a',
@@ -1200,7 +1148,7 @@ describe('stepArchiveExtract', () => {
             // install ends in a rename, and a rename cannot cross a mount point.
             // Staging one level up (the original `/work/.pkg-staging-`) is exactly
             // what made every containerised install fail with a fabricated ENOENT.
-            staging: `${ARCHIVE_STAGING_PREFIX}pkg-a`,
+            staging: expect.stringMatching(/^\/work\/public\/\.pkg-staging-pkg-a-[0-9a-f-]{36}$/),
             dest: '/work/public/pkg-a',
         });
         expect(params).not.toHaveProperty('archive');
@@ -1219,7 +1167,7 @@ describe('stepArchiveExtract', () => {
     // travels as its own param so the script can keep the destination instead of
     // deleting it — see the merge tests above.
     test('force: true sends force=1 and says so in the log and the progress', async () => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'installed /work/public/pkg-a' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(true);
 
         const ctx = makeCtx();
@@ -1228,10 +1176,10 @@ describe('stepArchiveExtract', () => {
 
         await expect(stepArchiveExtract(ctx, { force: true })).resolves.toEqual({ ok: true, log: 'installed /work/public/pkg-a' });
 
-        expect(mockRunScript.mock.calls[0][1]).toEqual({
+        expect(mockRunScript.mock.calls[0][3]).toEqual({
             name: 'pkg-a',
             version: '1.2.3',
-            staging: `${ARCHIVE_STAGING_PREFIX}pkg-a`,
+            staging: expect.stringMatching(/^\/work\/public\/\.pkg-staging-pkg-a-[0-9a-f-]{36}$/),
             dest: '/work/public/pkg-a',
             force: '1',
         });
@@ -1243,28 +1191,28 @@ describe('stepArchiveExtract', () => {
         ['no options', undefined],
         ['force: false', { force: false }],
     ])('%s → no force param (install semantics)', async (_label, opts) => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'ok' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(true);
 
         await stepArchiveExtract(makeCtx(), opts);
 
-        expect(mockRunScript.mock.calls[0][1]).not.toHaveProperty('force');
+        expect(mockRunScript.mock.calls[0][3]).not.toHaveProperty('force');
     });
 
     // `ctx.tag` is the version the user picked in the menu (usePkgCommand fills
     // it from the picked row, falling back to latest_version) — the SAME field
     // the GitHub path appends as `@<tag>`.
     test('the version comes from ctx.tag', async () => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'ok' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(true);
 
         await stepArchiveExtract(makeCtx({ tag: '2.5.0' }));
 
-        expect(mockRunScript.mock.calls[0][1]).toMatchObject({ name: 'pkg-a', version: '2.5.0' });
+        expect(mockRunScript.mock.calls[0][3]).toMatchObject({ name: 'pkg-a', version: '2.5.0' });
     });
 
     test('uses the archive-specific probe budget, not the pkg-copy default', async () => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'ok' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(true);
 
         await stepArchiveExtract(makeCtx());
@@ -1276,7 +1224,7 @@ describe('stepArchiveExtract', () => {
     });
 
     test('script ok but the directory never appears → ok:false naming /public/{name}', async () => {
-        mockRunScript.mockResolvedValue({ ok: true, log: 'script log' });
+        mockRunScript.mockResolvedValue({ name: 'pkg-a', version: '1.2.3' });
         mockWait.mockResolvedValue(false);
 
         const ctx = makeCtx();
@@ -1288,14 +1236,9 @@ describe('stepArchiveExtract', () => {
     });
 
     test('script failure is returned verbatim and skips the probe', async () => {
-        mockRunScript.mockResolvedValue({ ok: false, log: 'boom', reason: 'archive is missing package.json' });
-
-        const ctx = makeCtx();
-        const res = await stepArchiveExtract(ctx);
-
-        expect(res).toEqual({ ok: false, log: 'boom', reason: 'archive is missing package.json' });
+        mockRunScript.mockRejectedValue(new Error('archive is missing package.json'));
+        await expect(stepArchiveExtract(makeCtx())).rejects.toThrow('archive is missing package.json');
         expect(mockWait).not.toHaveBeenCalled();
-        expect(ctx.logs).toContain('boom');
     });
 
     describe('self-defence: local source with no version', () => {

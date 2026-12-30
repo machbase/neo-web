@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 import App from '@/App';
 import { Routes } from '@/Routes';
+import { consumeViewPath } from '@/view/Login/loginRedirect';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { WebSocketProvider, useWebSocket } from '@/context/WebSocketContext';
 import { useMovePage } from '@/hooks/useMovePage';
@@ -25,7 +26,7 @@ jest.mock('@/plugin/mermaid', () => ({ initMermaid: jest.fn() }));
 jest.mock('@/public-dashboard/PublicApp', () => () => null);
 jest.mock('@/view/Login/Login', () => () => <span>Login page</span>);
 jest.mock('@/components/rpcProbe/RpcProbe', () => () => <MockCrashPage />);
-jest.mock('@/components/dashboard/panels/Panel', () => () => null);
+jest.mock('@/components/dashboard/panels/StandalonePanel', () => () => null);
 jest.mock('@/components/GlobalChecker', () => ({ GlobalChecker: () => null }));
 jest.mock('@/components/console/index', () => () => null);
 jest.mock('@/components/mainContent/MainContent', () => () => null);
@@ -38,7 +39,7 @@ jest.mock('@/components/badge', () => ({ BadgeStatus: () => null }));
 jest.mock('@/hooks/useNeoUpdateStatus', () => ({ useNeoUpdateStatus: () => ({}) }));
 jest.mock('@/hooks/websocket/useWsRouter', () => ({ useWsRouter: () => ({ handleWsMsg: jest.fn() }) }));
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn().mockResolvedValue(null) }));
-jest.mock('@/api/repository/database', () => ({ fetchQuery: jest.fn().mockResolvedValue({}) }));
+jest.mock('@/api/repository/database', () => ({ fetchQuery: jest.fn().mockResolvedValue({}), fetchRollupVersion: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/api/core', () => ({
     __esModule: true, default: jest.fn(async () => ({ reason: 'failed' })),
     notifySessionExpired: jest.fn(), setUserInitiatedLogout: jest.fn(),
@@ -68,6 +69,7 @@ afterEach(() => {
     jest.restoreAllMocks();
     window.WebSocket = originalSocket;
     localStorage.clear();
+    sessionStorage.clear();
     window.history.replaceState({}, '', '/');
     window.onbeforeunload = null;
 });
@@ -180,7 +182,7 @@ test('실제 App에서 RecoilRoot가 사라져도 Go to Login은 이동 전에 �
     });
     render(<App />);
     const checkSave = pendingSave();
-    fireEvent.click(screen.getByText(`crash ${revision}`));
+    fireEvent.click(await screen.findByText(`crash ${revision}`));
     expect(screen.getByText('fatal route')).toBeInTheDocument();
     expect(getTabSessionRevision()).toBe(revision);
     expect(readCrashedStore.getBoards()).toHaveLength(2);
@@ -199,13 +201,36 @@ test.each([
     const before = getTabSessionRevision();
     const request = getRequestSession();
     const checkSave = pendingSave();
+    if (reason === SessionExitReason.Logout) jest.mocked(jest.requireMock('@/api/core').default).mockReturnValue(new Promise(() => {}));
+    else jest.requireMock('@/api/core').default.mockResolvedValue({ reason: 'failed' });
     if (reason === SessionExitReason.TokenCheckFailed) localStorage.setItem('refreshToken', 'expired');
     render(shell(<Routes />, path));
-    if (reason === SessionExitReason.Logout) fireEvent.click(screen.getByText('Logout'));
+    if (reason === SessionExitReason.Logout) fireEvent.click(await screen.findByText('Logout'));
     if (reason === SessionExitReason.AuthExpired) act(() => { window.dispatchEvent(new Event('logoutEvent')); });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'));
     expect(exits.mock.calls).toEqual([[reason, before + 1]]);
     expect(getRequestSession()).toBe(request + 1);
+    await checkSave();
+});
+
+test('복귀 주소를 저장할 공간이 없으면 이전 주소를 지우고 인증 만료 시 로그인으로 이동한다', async () => {
+    const revision = getTabSessionRevision();
+    const request = getRequestSession();
+    const checkSave = pendingSave();
+    sessionStorage.setItem('view', JSON.stringify({ path: '/view/A.dsh' }));
+    const path = '/view/B.dsh?x=1#chart';
+    render(shell(<Routes />, path));
+    const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    act(() => { window.dispatchEvent(new Event('logoutEvent')); });
+    expect(write).toHaveBeenCalledWith('view', JSON.stringify({ path }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'));
+    expect(consumeViewPath()).toBeNull();
+    expect(exits.mock.calls).toEqual([[SessionExitReason.AuthExpired, revision + 1]]);
+    expect(getRequestSession()).toBe(request + 1);
+    expect(localStorage.getItem('accessToken')).toBeNull();
+    expect(localStorage.getItem('refreshToken')).toBeNull();
     await checkSave();
 });
 

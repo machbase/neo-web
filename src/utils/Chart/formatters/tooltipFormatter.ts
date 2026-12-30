@@ -7,7 +7,7 @@ const seriesNameOf = (aBlock: any) => {
 };
 
 /** The label is interpolated into an HTML string that the chart evals, so it cannot carry markup. */
-const escapeHtmlText = (aText: string) => aText.replace(/[&<>"']/g, (aChar) => `&#${aChar.charCodeAt(0)};`);
+const escapeHtmlText = (aText: string) => aText.replace(/[&<>"]/g, (aChar) => `&#${aChar.charCodeAt(0)};`);
 
 /**
  * Which kind of x-axis the tooltip's first row is describing.
@@ -18,6 +18,18 @@ const escapeHtmlText = (aText: string) => aText.replace(/[&<>"']/g, (aChar) => `
  * printed whichever series happened to be first as though it were the axis.
  */
 export type TooltipXAxisType = 'TIME' | 'VALUE' | 'BASE_VALUE';
+
+// The X block may be hidden. Its label comes from the unfiltered series,
+// while a direct formatter call can still supply just a block.
+function valueAxisRow(opt: any, type: TooltipXAxisType, expression: string) {
+    const block = opt.blockList?.[opt.xAxisOptions?.[0]?.useBlockList?.[0] ?? 0] ?? opt.blockList?.[0];
+    if (!block) return;
+    const label = type === 'VALUE' ? 'X-axis' : escapeHtmlText(String(block.time ?? 'X-axis'));
+    const name = type === 'VALUE' ? opt.xAxisSeriesName ?? seriesNameOf(block) : undefined;
+    const cell = name === undefined ? '' : `<td>&ensp;${escapeHtmlText(String(name))}&ensp;</td>`;
+    const row = `<div><table><tr><td  style="color: ${escapeHtmlText(String(block.color))}"><b>${label}</b>&ensp;:</td>${cell}<td><b>`;
+    return `let output = ${JSON.stringify(row)} + ${expression} + '</b></td></tr></table></div>';`;
+}
 
 export const generateTooltipAxisFunction = (
     aOpt: any,
@@ -45,19 +57,10 @@ export const generateTooltipAxisFunction = (
     }
 
     if (aXAxsisType === 'VALUE' || aXAxsisType === 'BASE_VALUE') {
-        const targetBlock = aOpt.blockList?.[aOpt.xAxisOptions?.[0]?.useBlockList?.[0]];
-        if (targetBlock) {
-            // Use formatter if provided, otherwise use raw axisValue
-            const xAxisValueExpression = aFormatterFn
-                ? `(function() { ${formatterDeclaration} return ${Array.isArray(aFormatterFn) ? 'formatter0' : 'formatter'}(params[0].axisValue); })()`
-                : `parseFloat(params[0].axisValue)`;
-            // Only an Adv scatter's x-axis is a series and has a name to print. A distance axis is the
-            // base column, so the row is the axis label and its value, exactly like the time row.
-            const sSeriesCell = aXAxsisType === 'VALUE' ? `<td> ${'&ensp;' + JSON.stringify(seriesNameOf(targetBlock)).replaceAll("'", '"') + '&ensp;'} </td> ` : '';
-            const sLabel = aXAxsisType === 'VALUE' ? 'X-axis' : escapeHtmlText(String(targetBlock.time ?? 'X-axis'));
-
-            sInjectionOutput = `let output = '<div><table><tr><td  style="color: ${targetBlock.color}"><b>${sLabel}</b>&ensp;:</td>${sSeriesCell}<td><b>' + ${xAxisValueExpression} + '</b></td></tr></table></div>';`;
-        }
+        const expression = aFormatterFn
+            ? `(function() { ${formatterDeclaration} return ${Array.isArray(aFormatterFn) ? 'formatter0' : 'formatter'}(params[0].axisValue); })()`
+            : 'parseFloat(params[0].axisValue)';
+        sInjectionOutput = valueAxisRow(aOpt, aXAxsisType, expression) ?? sInjectionOutput;
     }
 
     // Build alias map for formatter selection
@@ -166,15 +169,8 @@ export const generateTooltipAxisFunction = (
 export const generateTooltipItemFunction = (aOpt: any, aXAxsisType?: TooltipXAxisType, aFormatterFn?: string) => {
     let sInjectionOutput = `let d = new Date(0);` + `d.setUTCSeconds(params.data[0] / 1000);` + `let output = d.toLocaleString('en-GB', { timezone: 'UTC' }); output += '<br/>';`;
     if (aXAxsisType === 'VALUE' || aXAxsisType === 'BASE_VALUE') {
-        const targetBlock = aOpt.blockList?.[aOpt.xAxisOptions?.[0]?.useBlockList?.[0]];
-        if (targetBlock) {
-            // Use formatter if provided, otherwise use raw data
-            const xAxisValueExpression = aFormatterFn ? `(function() { const formatter = ${aFormatterFn}; return formatter(params.data[0]); })()` : `params.data[0]`;
-            const sSeriesCell = aXAxsisType === 'VALUE' ? `<td> ${'&ensp;' + JSON.stringify(seriesNameOf(targetBlock)).replaceAll("'", '"') + '&ensp;'} </td> ` : '';
-            const sLabel = aXAxsisType === 'VALUE' ? 'X-axis' : escapeHtmlText(String(targetBlock.time ?? 'X-axis'));
-
-            sInjectionOutput = `let output = '<div><table><tr><td  style="color: ${targetBlock.color}"><b>${sLabel}</b>&ensp;:</td>${sSeriesCell}<td><b>' + ${xAxisValueExpression} + '</b></td></tr></table></div>';`;
-        }
+        const expression = aFormatterFn ? `(function() { const formatter = ${aFormatterFn}; return formatter(params.data[0]); })()` : 'params.data[0]';
+        sInjectionOutput = valueAxisRow(aOpt, aXAxsisType, expression) ?? sInjectionOutput;
     }
     return (
         `function (params) {` +

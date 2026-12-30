@@ -25,7 +25,7 @@ export const toDirPath = (aDir: string): string => {
 export const buildFilesUrl = (aPath: string, aQuery?: string): string => `/api/files${encodeFilePath(aPath)}${aQuery ?? ''}`;
 
 /**
- * The one share-link rule (r13), used where a link is made (ShareModal; PanelHeader childBoard, which opens /view) and where it is
+ * The share-link rule used where a link is made (ShareModal) and where it is
  * opened (/view DashboardView, public-dashboard DashboardView): a name or path whose last segment ends in `.dsh`
  * (any case) is kept as is, anything else gets `.dsh` appended. Links now carry the real file name (`d/X.DSH`,
  * `v1.2.dsh`); links made before carry the stem (`d/x`) and keep working. No `split('.')[0]` + lower-case `.dsh`
@@ -43,6 +43,43 @@ export const toDshPath = (aNameOrPath: string): string => {
  * asked for another file (`d#1.dsh` → `d.dsh`) and showed "404 not found file name" (#1563).
  */
 export const toDshUrlPath = (aNameOrPath: string): string => encodeFilePath(toDshPath(aNameOrPath));
+
+// Legacy links may be padded text or omit the extension. Only a complete
+// filename can have a literal leading space. Anchor it before openBoard trims
+// the input, without changing what is stored in the dashboard.
+export function exactBoardLink(path: string): string {
+    const link = readBoardFilePath(path);
+    if (!link || link === path) return path;
+    return toDshPath(path) === path && !link.startsWith('/') ? '/' + path : link;
+}
+
+/** Validate a logical dashboard filename before passing it to a router or the file API. */
+export function readBoardFilePath(input: unknown, options?: { trim?: boolean }): string | undefined {
+    if (typeof input !== 'string') return undefined;
+    // Trimming whitespace must not hide a control character. The Unicode-mode range
+    // matches lone surrogates only: paired characters such as emoji are valid names.
+    if (/\p{Cc}/u.test(input) || /[\uD800-\uDFFF]/u.test(input)) return undefined;
+    const trimmed = input.trim();
+    if (!trimmed) return undefined;
+    const path = options?.trim === false ? input : trimmed;
+    let candidate = trimmed;
+    // Ordinary file links are decoded at most once per layer. Bound validation work on nested escapes.
+    for (let depth = 0; candidate && depth < 5; depth++) {
+        if (candidate.startsWith('//') || candidate.endsWith('/') || candidate.includes('\\')
+            || /^\/?[a-z][a-z0-9+.-]*:/i.test(candidate) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(candidate)) return undefined;
+        // Validate encoded separators and dot segments as well. Keep the original spelling for the actual URL.
+        const decoded = candidate.replace(/(?:%[\da-f]{2})+/gi, bytes => {
+            try { return decodeURIComponent(bytes); } catch {
+                // A literal percent filename may contain invalid UTF-8 next to an encoded path separator.
+                return bytes.replace(/%([0-7][\da-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+            }
+        });
+        if (decoded === candidate) return path;
+        if (/\p{Cc}/u.test(decoded)) return undefined;
+        candidate = decoded.trim();
+    }
+    return undefined;
+}
 
 /**
  * The link that runs a saved file on the server (`/db/tql/<path>`), as the TQL and HTML editors copy

@@ -19,5 +19,6 @@ import { rpcCall, RpcMethod } from './rpc';
 export const rpcMarkdownRender = async (markdown: string, darkMode: boolean, referer: string): Promise<string> => {
     const res = await rpcCall<string>(RpcMethod.markdown.render, [markdown, darkMode, referer]);
     if (res?.error) throw new Error(res.error.message || `JSON-RPC error ${res.error.code}`);
-    return res?.result ?? '';
+    if (typeof res?.result !== 'string' || !res.result.trim()) throw new Error('Invalid markdown.render result');
+    return res.result;
 };

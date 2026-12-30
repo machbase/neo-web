@@ -91,7 +91,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
         // and then numbering the survivors renumbered everything after it, sending each dual-axis
         // assignment to the neighbouring series. Carry the original index through the filter instead.
         const sIsAdvScatter = chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.ADV_SCATTER;
-        const sTmpBlockList = JSON.parse(JSON.stringify(pPanelOption?.blockList ?? []))
+        const sTmpBlockList = JSON.parse(JSON.stringify(pPanelOption?.blockList ?? [])).slice(0, 100)
             .map((block: any, idx: number) => ({ block, idx }))
             .filter((aEntry: any) => !(sIsAdvScatter && aEntry.idx === sBaseXAxis));
 
@@ -177,7 +177,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
                 {pPanelOption.yAxisOptions.map((aItem: any, aIndex: number) => (
                     <Page.ContentBlock
                         pHoverNone
-                        key={aItem.type + aIndex}
+                        key={aIndex}
                         style={{ flex: 1, border: 'solid 1px var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))' }}
                         data-testid={aIndex === 0 ? 'y-axis-primary' : 'y-axis-secondary'}
                     >

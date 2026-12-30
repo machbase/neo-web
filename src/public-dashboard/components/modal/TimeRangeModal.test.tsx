@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import TimeRangeModal from './TimeRangeModal';
+import TimeRangeModal from '@/components/dashboard/controls/TimeRangeModal';
 
 describe('public TimeRangeModal', () => {
     it('has no Recoil imports', () => {
-        const source = readFileSync(join(__dirname, 'TimeRangeModal.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../../../components/dashboard/controls/TimeRangeModal.tsx'), 'utf8');
         expect(source).not.toMatch(/['"](?:@\/recoil\/recoil|recoil)['"]/);
     });
 
@@ -76,5 +76,59 @@ describe('public TimeRangeModal', () => {
         expect(setOpen).toHaveBeenCalledWith(false);
         expect(setTime).not.toHaveBeenCalled();
         expect(save).not.toHaveBeenCalled();
+    });
+});
+
+describe('public-dashboard TimeRangeModal millisecond preservation', () => {
+    test('preserves a same-second sub-second range on untouched Apply', () => {
+        const start = Date.parse('2026-12-04T12:00:01.163Z');
+        const end = Date.parse('2026-12-04T12:00:01.839Z');
+        const setTime = jest.fn();
+        const save = jest.fn();
+        render(
+
+                <TimeRangeModal
+                    pStartTime={start}
+                    pEndTime={end}
+                    pSetTime={setTime}
+                    pSetTimeRangeModal={() => undefined}
+                    pSaveCallback={save}
+                />
+            ,
+        );
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(start, end);
+    });
+
+    test('preserves edited ISO milliseconds while keeping untouched start', () => {
+        const start = Date.parse('2026-12-04T12:00:01.163Z');
+        const end = Date.parse('2026-12-04T12:00:02.839Z');
+        const editedEnd = '2026-12-04T12:00:02.456Z';
+        const save = jest.fn();
+        render(
+
+                <TimeRangeModal
+                    pStartTime={start}
+                    pEndTime={end}
+                    pSetTime={() => undefined}
+                    pSetTimeRangeModal={() => undefined}
+                    pSaveCallback={save}
+                />
+            ,
+        );
+        fireEvent.change(screen.getByTestId('to-input'), { target: { value: editedEnd } });
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(start, Date.parse(editedEnd));
+    });
+
+    test('preserves untouched ms-suffixed board timestamps on Apply', () => {
+        const save = jest.fn();
+        const setTime = jest.fn();
+        const start = '1789992001163ms';
+        const end = '1789992001839ms';
+        render(<TimeRangeModal pStartTime={start} pEndTime={end} pSetTime={setTime} pSetTimeRangeModal={jest.fn()} pSaveCallback={save} />);
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(start, end);
+        expect(setTime.mock.calls[0][0]({ dashboard: {} }).dashboard.timeRange).toMatchObject({ start, end });
     });
 });

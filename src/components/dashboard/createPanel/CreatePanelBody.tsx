@@ -7,6 +7,7 @@ const CreatePanelBody = ({ isActiveTab, pLoopMode, pType, pPanelInfo, pBoardInfo
             {pPanelInfo && (
                 <Panel
                     pIsActiveTab={isActiveTab}
+                    pIsPreview
                     pLoopMode={pLoopMode}
                     pBoardInfo={pBoardInfo}
                     pPanelInfo={pPanelInfo}

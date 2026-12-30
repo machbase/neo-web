@@ -2850,38 +2850,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "下载面板数据（CSV）"
-        },
-        "filename": {
-            "label": "文件名"
-        },
-        "block": {
-            "label": "数据块"
-        },
-        "all": {
-            "label": "全部"
-        },
-        "all-count": {
-            "label": "全部（{{count}}）"
-        },
-        "block-not-found": {
-            "error": "索引 {{index}} 处未找到数据块"
-        },
-        "block-failed": {
-            "error": "无法下载数据块 {{index}}"
-        },
         "failed": {
             "error": "下载失败，请重试。"
-        },
-        "downloading": {
-            "label": "正在下载…"
-        },
-        "download": {
-            "label": "下载"
-        },
-        "cancel": {
-            "label": "取消"
         }
     },
     "select-ui": {
@@ -6488,6 +6458,9 @@
         "invalid-time": {
             "error": "请检查输入的时间。"
         },
+        "sync-conflict": {
+            "error": "编辑期间面板连接发生了变化，未能保存。请检查连接后重新保存。"
+        },
         "alias-required": {
             "error": "转换别名不能为空。请为所有转换块输入别名。"
         },
@@ -7081,6 +7054,65 @@
         },
         "list-failed": {
             "message": "无法加载参考资料列表。"
+        }
+    },
+    "extension-ui": {
+        "panel-menu": {
+            "label": "面板菜单"
+        },
+        "invalid-path": {
+            "label": "仪表板文件路径无效。"
+        },
+        "open-linked": {
+            "label": "打开关联面板"
+        },
+        "linked": {
+            "label": "关联面板"
+        },
+        "title": {
+            "label": "标题"
+        },
+        "theme": {
+            "label": "主题"
+        },
+        "default": {
+            "label": "默认"
+        },
+        "loading": {
+            "label": "正在加载扩展…"
+        },
+        "unavailable": {
+            "label": "扩展面板不可用"
+        },
+        "recheck": {
+            "label": "重新检查状态"
+        },
+        "reset": {
+            "label": "重置任务"
+        },
+        "continue-update": {
+            "label": "继续更新"
+        },
+        "uninstall": {
+            "label": "完成卸载"
+        },
+        "pending": {
+            "label": "{{name}} 有未完成的包任务。"
+        },
+        "check-failed": {
+            "label": "无法检查包任务。请重试。"
+        },
+        "recover": {
+            "label": "请关闭此窗口，点击包卡片上的“重新检查状态”再继续。"
+        },
+        "installed": {
+            "label": "已完成的包将保持安装状态。"
+        },
+        "retry": {
+            "label": "重试"
+        },
+        "catalog": {
+            "title_other": "{{count}} 个目录问题"
         }
     },
     "archive-warnings": {
@@ -10166,6 +10198,9 @@
             },
             "video": {
                 "message": "{{name}}：视频仅在仪表板中显示。"
+            },
+            "extension": {
+                "message": "{{name}}：扩展面板仅在仪表板中显示。"
             },
             "panel-damaged": {
                 "title": "无法加载此面板。",

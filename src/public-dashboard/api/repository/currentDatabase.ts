@@ -16,9 +16,10 @@ import { executeQuery } from './publicQuery';
  */
 const sResolver = createCurrentDatabaseResolver(async (aSql: string) => {
     const sRes: any = await executeQuery(aSql);
-    return { svrState: sRes?.success ?? false, svrData: sRes?.data };
+    return { svrState: sRes?.success ?? false, svrData: sRes?.data, status: sRes?.status, svrReason: sRes?.data?.reason ?? sRes?.reason };
 });
 
+export const requireCurrentDatabase = sResolver.requireCurrentDatabase;
 export const ensureCurrentDatabase = sResolver.ensureCurrentDatabase;
 
 /** Test seam. Not used by application code. */

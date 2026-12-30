@@ -13,9 +13,9 @@
 //
 // The rules, in the order they are applied:
 //   1. every version that would end up installed must run on this server;
-//   2. a dependency keeps its installed version when that satisfies every package
-//      that needs it, otherwise it moves to the newest version that satisfies all
-//      of them AND runs on this server (never down) — no such version is a conflict;
+//   2. a dependency keeps its installed version when its users and its own needs
+//      are satisfied together. Otherwise try the newest compatible upgrade
+//      that runs on this server (never down);
 //   3. a changed package must still satisfy the installed packages that use it —
 //      an update that would break one is refused (an uninstall warns instead);
 //   4. dependencies run first. Packages that need each other (A → B → A) are
@@ -35,39 +35,11 @@
 // copies' own package.json files are the whole truth, which is also why a package
 // installed from the command line is checked by exactly the same rules.
 
-import type { APP_INFO } from '@/api/repository/appStore';
+import type { APP_INFO, CatalogMode, PlanPackage, PlanState, Requirement } from '@/extensions/jobTypes';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
-import type { CatalogMode } from '@/recoil/appStore';
+export type { InstalledPkg, PlanPackage, PlanState, Requirement } from '@/extensions/jobTypes';
 import { comparePkgVersions, pkgVersionId, satisfiesPkgRange, serverFit, type PkgOrigin, type PkgVersionInfo, type VersionMetaError } from '@/utils/version/utils';
-
-/** What the installed copy's own package.json says. */
-export interface InstalledPkg {
-    version: string;
-    minServer?: string;
-    maxServer?: string;
-    neoDependencies?: Record<string, string>;
-    invalid?: VersionMetaError;
-    /** What it needs could not be read. Not the same as needing nothing. */
-    needsUnread?: boolean;
-}
-
-export interface PlanPackage {
-    name: string;
-    /** Every version that could be installed: hub ∪ the server's archives. */
-    versions: PkgVersionInfo[];
-    installed?: InstalledPkg;
-    /** `owner/name` on GitHub. Only the hub says it, so an archive's package has none until then. */
-    repo?: string;
-}
-
-export interface PlanState {
-    serverVersion: string;
-    /** What is known of the hub: `offline` rules its downloads out, `waiting` rules nothing out. */
-    hub: CatalogMode;
-    packages: Record<string, PlanPackage>;
-    /** Archives on the server that hold the same version of a package as another one, by package: none of them is offered. */
-    duplicates?: Record<string, string[]>;
-}
+import { dependencyGraph, type Change } from './pkgDependencies';
 
 /**
  * `repair` (issue #1587, the card's and the detail page's Repair): leave the installed
@@ -77,6 +49,7 @@ export interface PlanState {
 export type PlanRequest =
     | {
           kind: 'install' | 'update';
+          retryPublication?: boolean;
           name: string;
           /** A version the catalog lists. Neither this nor `tag`: the default one. */
           version?: string;
@@ -85,12 +58,6 @@ export type PlanRequest =
       }
     | { kind: 'uninstall'; name: string }
     | { kind: 'repair'; name: string };
-
-/** `by` needs `range` of the package this is attached to. */
-export interface Requirement {
-    by: string;
-    range: string;
-}
 
 interface PlanStepBase {
     name: string;
@@ -144,6 +111,7 @@ export interface Missing {
 }
 
 export type PlanBlock =
+    | { code: 'pendingJob'; name: string }
     /** The hub has not answered yet, and only its answer can say (issue #1587). `name`: what is being looked for. */
     | { code: 'waiting'; name: string; version?: string; neededBy?: Requirement[]; also?: Missing[]; duplicates?: string[] }
     /**
@@ -205,7 +173,10 @@ const newestFirst = (list: PkgVersionInfo[]): PkgVersionInfo[] =>
 const fitOf = (v: PkgVersionInfo, server: string) => (v.invalid ? 'invalid' : serverFit(v.minServer, v.maxServer, server));
 
 /** Whether the bytes of `v` can be had right now. */
-const obtainable = (v: PkgVersionInfo, hub: CatalogMode) => v.origin.from === 'local' || hub !== 'offline';
+// Keep build metadata, even though SemVer ordering ignores it.
+export const sameRelease = (a: string, b: string) => pkgVersionId(a) === pkgVersionId(b);
+
+export const obtainable = (v: PkgVersionInfo, hub: CatalogMode) => v.origin.from === 'local' || hub !== 'offline';
 
 /** Can this version be installed on its own merits (server, metadata, network)? */
 const installable = (v: PkgVersionInfo, state: PlanState) => fitOf(v, state.serverVersion) === 'ok' && obtainable(v, state.hub);
@@ -228,14 +199,9 @@ const unreadBeside = (state: PlanState, names: string[]): string[] =>
         .filter((p) => !names.includes(p.name) && p.installed?.needsUnread)
         .map((p) => p.name);
 
-interface Change {
-    version: string;
-    origin: PkgOrigin;
-    kind: 'install' | 'update';
-    from?: string;
-    reason: 'requested' | 'dependency';
-    deps: Record<string, string>;
-}
+// The directory scan can report a version without reading the full dependency
+// information. Keep it for display and removal, never plan a change from it.
+export const unreadManifest = (invalid?: VersionMetaError) => typeof invalid === 'object' && invalid?.field === 'manifest';
 
 /**
  * Turn one request into the package changes it takes, in order — or the reason it
@@ -243,6 +209,7 @@ interface Change {
  */
 export function planPackageChange(state: PlanState, request: PlanRequest): Plan {
     const pkg = state.packages[request.name];
+    if (pkg?.pendingJob) return blockedPlan(request, { code: 'pendingJob', name: request.name });
 
     if (request.kind === 'uninstall') {
         if (!pkg?.installed) return blockedPlan(request, { code: 'notInstalled', name: request.name });
@@ -264,6 +231,7 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
         };
     }
 
+    if (request.kind !== 'install' && unreadManifest(pkg?.installed?.invalid)) return blockedPlan(request, { code: 'unread', name: request.name });
     if (request.kind === 'repair') {
         if (!pkg?.installed) return blockedPlan(request, { code: 'notInstalled', name: request.name });
         return resolveDependencies(state, request, undefined);
@@ -313,7 +281,10 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
     }
     if (!obtainable(cand, state.hub)) return blockedPlan(request, { code: 'offline', name: request.name, version: cand.version }, target);
     const installedVersion = pkg.installed?.version;
-    if (request.kind === 'update' && installedVersion && comparePkgVersions(installedVersion, cand.version) !== -1) {
+    const allowed = request.retryPublication
+        ? pkg.unpublished && listed && installedVersion && sameRelease(installedVersion, listed.version)
+        : !installedVersion || comparePkgVersions(installedVersion, cand.version) === -1;
+    if (request.kind === 'update' && !allowed && installedVersion) {
         return blockedPlan(request, { code: 'notNewer', name: request.name, version: cand.version, installed: installedVersion }, target);
     }
 
@@ -324,6 +295,190 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
     return listed ? plan : { ...plan, unlisted: true };
 }
 
+/** Newest obtainable replacement that satisfies the version, server and upgrade rules. */
+function chooseDependency(state: PlanState, pkg: PlanPackage, requirements: Requirement[]): Change | PlanBlock {
+    const { name, installed } = pkg;
+    if (installed && !installed.version) return { code: 'unread', name };
+    const serverExcluded: string[] = [];
+    const invalidExcluded: string[] = [];
+    const offlineExcluded: string[] = [];
+    for (const v of newestFirst(pkg.versions)) {
+        // Only the explicitly requested package can be retried in place.
+        if (installed && comparePkgVersions(installed.version, v.version) !== -1) continue;
+        if (!requirements.every((r) => satisfiesPkgRange(v.version, r.range))) continue;
+        if (v.invalid) invalidExcluded.push(v.version);
+        else if (fitOf(v, state.serverVersion) !== 'ok') serverExcluded.push(v.version);
+        else if (!obtainable(v, state.hub)) offlineExcluded.push(v.version);
+        else return {
+            version: v.version,
+            origin: v.origin,
+            kind: installed ? 'update' : 'install',
+            from: installed?.version,
+            reason: 'dependency',
+            deps: v.neoDependencies ?? {},
+        };
+    }
+    return dependencyConflict(state, pkg, requirements, serverExcluded, offlineExcluded, invalidExcluded);
+}
+
+function dependencyConflict(
+    state: PlanState, pkg: PlanPackage, requirements: Requirement[],
+    serverExcluded: string[] = [], offlineExcluded: string[] = [], invalidExcluded: string[] = []
+): PlanBlock {
+    const { name, installed } = pkg;
+    if (state.hub === 'waiting') return { code: 'waiting', name, neededBy: requirements };
+    return {
+        code: 'conflict', name, requirements, installed: installed?.version, serverExcluded, offlineExcluded,
+        ...(invalidExcluded.length ? { invalidExcluded } : {}),
+        ...(state.hub === 'offline' ? { hubDown: true } : {}),
+        ...duplicatesOf(state, name),
+    };
+}
+
+type DependencyGraph = ReturnType<typeof dependencyGraph>;
+
+/** The requested version is fixed. Check its users on every settled graph, including a trial keep. */
+function targetConflict(state: PlanState, graph: DependencyGraph, root: string, active: Set<string>): PlanBlock | undefined {
+    const requested = graph.changes.get(root);
+    // Repair leaves the root in place. Only a dependency in this plan can
+    // require a different root version and make the repair impossible.
+    const onTarget = graph.requirementsOn(root).filter(r => requested !== undefined || active.has(r.by));
+    if (!onTarget.length) return undefined;
+    const version = graph.versionAfter(root);
+    if (!version) return { code: 'unread', name: root };
+    const dependents: Dependent[] = onTarget.map(r => ({
+        name: r.by,
+        version: graph.versionAfter(r.by) ?? '',
+        uses: root,
+        range: r.range,
+        ok: satisfiesPkgRange(version, r.range),
+    }));
+    if (dependents.every(d => d.ok)) return undefined;
+    if (!requested) return dependencyConflict(state, state.packages[root], onTarget);
+    const suggest = newestFitting(state, root, requested.from, v => onTarget.every(r => satisfiesPkgRange(v.version, r.range)));
+    return { code: 'breaks', name: root, version, dependents, suggest };
+}
+
+/** Settle one choice without making any optional changes. Search history belongs to this attempt alone. */
+function settleDependencies(state: PlanState, graph: DependencyGraph, root: string, keep?: string) {
+    const revisions = new Set<string>();
+    // A detached candidate contributes no constraints. Keep only its version
+    // choice so a different path back to it does not restart the same cycle.
+    const candidates = new Map(graph.changes);
+    if (keep !== undefined) graph.replace(keep);
+
+    // Extending a chain needs no limit. Only replacing a previous choice can
+    // repeat the same set of versions with the same unsatisfied dependency.
+    function revisiting(name: string) {
+        const key = JSON.stringify([name, Array.from(graph.changes, ([n, c]) => [n, c.version])]);
+        if (revisions.has(key)) return true;
+        revisions.add(key);
+        return false;
+    }
+
+    for (;;) {
+        const walk = graph.trace(name => !!state.packages[name]?.pendingJob);
+        let moved = false;
+        const canKeep = new Set<string>();
+        let problem: PlanBlock | Missing | undefined;
+        const also: Missing[] = [];
+        for (const name of walk.active) {
+            if (name === root) continue; // fixed by the user; checked as a dependent below
+            const pkg = state.packages[name];
+            const before = pkg?.installed?.version;
+            const reqs = walk.constraintsOn(name);
+            if (!reqs.length) continue;
+            if (unreadManifest(pkg?.installed?.invalid)) {
+                problem ??= { code: 'unread', name };
+                continue;
+            }
+            if (!pkg) {
+                const missing = { name, neededBy: reqs };
+                if (problem) also.push(missing);
+                else problem = missing;
+                continue;
+            }
+            const accepts = (version: string) => reqs.every((r) => satisfiesPkgRange(version, r.range));
+            const proposed = graph.changes.get(name);
+            const current = proposed?.version ?? before;
+            if (current && accepts(current)) {
+                if (proposed && before && accepts(before)) canKeep.add(name);
+                continue;
+            }
+            const candidate = candidates.get(name);
+            const replacement = candidate && accepts(candidate.version) ? candidate : chooseDependency(state, pkg, reqs);
+            // Resolve changes together before trying to restore an installed
+            // version: its old requirements may have caused this very cycle.
+            const choice = 'code' in replacement && before && accepts(before) ? undefined : replacement;
+            if (choice && 'code' in choice) problem ??= choice;
+            else if (proposed && revisiting(name)) problem ??= dependencyConflict(state, pkg, reqs);
+            else {
+                if (choice) candidates.set(name, choice);
+                graph.replace(name, choice);
+                moved = true;
+            }
+        }
+
+        if (moved) continue;
+        const failure = problem && !('code' in problem)
+            ? notInCatalog(state, { ...problem, ...(also.length ? { also } : {}) })
+            : problem;
+        const blocked = failure ?? (walk.deferred === undefined ? targetConflict(state, graph, root, walk.active) : undefined);
+        return { ...walk, canKeep, blocked };
+    }
+}
+
+type Selection = { graph: DependencyGraph; dependencies: Set<string>; constraintsOn: (name: string) => Requirement[] };
+
+/** First find a feasible graph. Then try to avoid each unnecessary upgrade once. */
+function selectDependencies(state: PlanState, root: string, requested?: Change): PlanBlock | Selection {
+    const graph = dependencyGraph(state, root, requested);
+    const settle = (keep?: string) => settleDependencies(state, graph, root, keep);
+    let result = settle();
+    const originalFailure = result.blocked;
+
+    // Depending on traversal order an installed copy may have been kept from
+    // the start. Its own unsatisfied requirements can still force an upgrade.
+    const triedAlternatives = new Set<string>();
+    while (result.blocked && result.deferred === undefined) {
+        let changed = false;
+        // A candidate elsewhere can sustain the very cycle that triggered
+        // this conflict. Prefer dropping optional upgrades before adding one.
+        for (const name of [...result.canKeep, ...result.ancestorsOf(result.blocked.name)]) {
+            if (triedAlternatives.has(name) || !graph.installedOf(name)) continue;
+            triedAlternatives.add(name);
+            if (result.canKeep.has(name)) graph.replace(name);
+            else {
+                if (graph.changes.has(name)) continue;
+                const upgrade = chooseDependency(state, state.packages[name], result.constraintsOn(name));
+                if ('code' in upgrade) continue;
+                graph.replace(name, upgrade);
+            }
+            changed = true;
+            break;
+        }
+        if (!changed) return originalFailure ?? result.blocked;
+        result = settle();
+    }
+
+    // A keep is a preference, not a requirement. Its entire dependency tree
+    // must work before it replaces a feasible graph. A pending job on that
+    // tree is a recovery guard, never a reason to choose an upgrade instead.
+    const triedKeeps = new Set<string>();
+    while (!result.blocked) {
+        const name = [...result.canKeep].find(n => !triedKeeps.has(n));
+        if (name === undefined) break;
+        triedKeeps.add(name);
+        const rollback = graph.checkpoint();
+        const trial = settle(name);
+        if (trial.deferred === undefined && trial.blocked) rollback();
+        else result = trial;
+    }
+    if (result.blocked) return result.blocked;
+    if (result.deferred !== undefined) return { code: 'pendingJob', name: result.deferred };
+    return { graph, dependencies: result.dependencies, constraintsOn: result.constraintsOn };
+}
+
 /**
  * The dependency half of a plan. `asked` is the requested package's own change (install
  * or update); a repair has none — the package stays as installed, and only what it needs
@@ -331,161 +486,10 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
  */
 function resolveDependencies(state: PlanState, request: PlanRequest, asked: { target: NonNullable<Plan['target']>; change: Change } | undefined): Plan {
     const target = asked?.target;
-    const installedVersion = state.packages[request.name]?.installed?.version;
-    // ── Dependencies ───────────────────────────────────────────────────────
-    const changes = new Map<string, Change>();
-    if (asked) changes.set(request.name, asked.change);
-    const installedOf = (name: string) => state.packages[name]?.installed;
-    const depsOf = (name: string): Record<string, string> => changes.get(name)?.deps ?? installedOf(name)?.neoDependencies ?? {};
-    const versionAfter = (name: string) => changes.get(name)?.version ?? installedOf(name)?.version;
-    const presentAfter = () => {
-        const names = new Set<string>(changes.keys());
-        for (const p of Object.values(state.packages)) if (p.installed) names.add(p.name);
-        return names;
-    };
-    const requirementsOn = (dep: string): Requirement[] => {
-        const reqs: Requirement[] = [];
-        for (const name of presentAfter()) {
-            if (name === dep) continue;
-            const range = depsOf(name)[dep];
-            if (range !== undefined) reqs.push({ by: name, range });
-        }
-        return reqs.sort((a, b) => a.by.localeCompare(b.by));
-    };
-    const reachableDeps = (): string[] => {
-        // A repair walks from the package itself, which is not a change.
-        const roots = asked ? [...changes.keys()] : [request.name, ...changes.keys()];
-        const seen = new Set<string>(roots);
-        const order: string[] = [];
-        const queue = [...roots];
-        while (queue.length > 0) {
-            const name = queue.shift() as string;
-            for (const dep of Object.keys(depsOf(name))) {
-                if (!order.includes(dep)) order.push(dep);
-                if (!seen.has(dep)) {
-                    seen.add(dep);
-                    queue.push(dep);
-                }
-            }
-        }
-        return order;
-    };
-
-    // Fixed point: choosing a dependency version can bring in new requirements.
-    // Every round either changes nothing (done) or moves some dependency UP, so the
-    // bound is never reached by a sane catalog; it only stops a pathological one.
-    for (let round = 0; round < 64; round++) {
-        let moved = false;
-        const reach = reachableDeps();
-        const inPlan = new Set<string>([request.name, ...changes.keys(), ...reach]);
-        for (const dep of reach) {
-            if (dep === request.name) continue; // fixed by the user; checked as a dependent below
-            // Requirements that count: those of the packages this plan touches or relies
-            // on (the request, the changes, and everything they need — an installed
-            // dependency included), and those of other installed packages the dependency
-            // satisfies TODAY. A package outside the plan that is already broken over it
-            // does not get to refuse a plan that leaves it exactly as broken as it was.
-            const before = installedOf(dep)?.version;
-            const reqs = requirementsOn(dep).filter((r) => inPlan.has(r.by) || (before !== undefined && satisfiesPkgRange(before, r.range)));
-            // Nothing needs it any more (a version chosen earlier this round no longer does).
-            if (reqs.length === 0) continue;
-            const current = versionAfter(dep);
-            if (current && reqs.every((r) => satisfiesPkgRange(current, r.range))) continue;
-
-            const depPkg = state.packages[dep];
-            if (!depPkg) {
-                // every one of them at once: found out one by one, each fix only led to the next refusal
-                const also = reach
-                    .filter((d) => d !== dep && d !== request.name && !state.packages[d])
-                    .map((d) => ({ name: d, neededBy: requirementsOn(d).filter((r) => inPlan.has(r.by)) }))
-                    .filter((m) => m.neededBy.length > 0);
-                return blockedPlan(request, notInCatalog(state, { name: dep, neededBy: reqs, ...(also.length ? { also } : {}) }), target);
-            }
-            if (depPkg.installed && !depPkg.installed.version) return blockedPlan(request, { code: 'unread', name: dep }, target);
-            const installed = depPkg.installed?.version;
-            const serverExcluded: string[] = [];
-            const invalidExcluded: string[] = [];
-            const offlineExcluded: string[] = [];
-            let chosen: PkgVersionInfo | undefined;
-            for (const v of newestFirst(depPkg.versions)) {
-                // A dependency is installed or moved up, never down: there is no
-                // downgrade anywhere else in the App Store either.
-                if (installed && comparePkgVersions(installed, v.version) !== -1) continue;
-                if (!reqs.every((r) => satisfiesPkgRange(v.version, r.range))) continue;
-                // an unreadable package.json is its own reason, not the server's
-                if (v.invalid) {
-                    invalidExcluded.push(v.version);
-                    continue;
-                }
-                if (fitOf(v, state.serverVersion) !== 'ok') {
-                    serverExcluded.push(v.version);
-                    continue;
-                }
-                if (!obtainable(v, state.hub)) {
-                    offlineExcluded.push(v.version);
-                    continue;
-                }
-                chosen = v;
-                break;
-            }
-            if (!chosen)
-                return blockedPlan(
-                    request,
-                    state.hub === 'waiting'
-                        ? { code: 'waiting', name: dep, neededBy: reqs }
-                        : { code: 'conflict', name: dep, requirements: reqs, installed, serverExcluded, offlineExcluded,
-                              ...(invalidExcluded.length ? { invalidExcluded } : {}),
-                              ...(state.hub === 'offline' ? { hubDown: true } : {}),
-                              ...duplicatesOf(state, dep),
-                          },
-                    target
-                );
-            const prev = changes.get(dep);
-            if (prev?.version !== chosen.version) {
-                changes.set(dep, {
-                    version: chosen.version,
-                    origin: chosen.origin,
-                    kind: installed !== undefined ? 'update' : 'install',
-                    from: installed,
-                    reason: 'dependency',
-                    deps: chosen.neoDependencies ?? {},
-                });
-                moved = true;
-            }
-        }
-        if (!moved) break;
-    }
-
-    // A dependency chosen in an early round may be needed by nobody in the end (the
-    // package that wanted it moved to a version that does not): drop such changes, and
-    // the ones only they needed, until nothing more falls away.
-    for (let pruned = true; pruned; ) {
-        pruned = false;
-        for (const [name, c] of [...changes]) {
-            if (c.reason !== 'dependency') continue;
-            const reach = new Set<string>([request.name, ...changes.keys(), ...reachableDeps()]);
-            if (requirementsOn(name).some((r) => reach.has(r.by) && r.by !== name)) continue;
-            changes.delete(name);
-            pruned = true;
-        }
-    }
-
-    // ── Reverse check: the requested version against everything that uses it ──
-    // (A repair does not move the package, so nothing that uses it can break.)
-    if (asked) {
-        const onTarget = requirementsOn(request.name);
-        const targetDependents: Dependent[] = onTarget.map((r) => ({
-            name: r.by,
-            version: versionAfter(r.by) ?? '',
-            uses: request.name,
-            range: r.range,
-            ok: satisfiesPkgRange(asked.change.version, r.range),
-        }));
-        if (targetDependents.some((d) => !d.ok)) {
-            const suggest = newestFitting(state, request.name, installedVersion, (v) => onTarget.every((r) => satisfiesPkgRange(v.version, r.range)));
-            return blockedPlan(request, { code: 'breaks', name: request.name, version: asked.change.version, dependents: targetDependents, suggest }, target);
-        }
-    }
+    const selection = selectDependencies(state, request.name, asked?.change);
+    if ('code' in selection) return blockedPlan(request, selection, target);
+    const { graph, dependencies, constraintsOn } = selection;
+    const { changes, installedOf, depsOf, versionAfter, requirementsOn } = graph;
 
     // ── Order and the rest of the picture ──────────────────────────────────
     // Dependencies first — walking through installed packages that stay as they are
@@ -513,12 +517,12 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
             origin: c.origin,
             ...(c.origin.from === 'hub' ? { repo: state.packages[name]?.repo } : {}),
             reason: c.reason,
-            neededBy: c.reason === 'dependency' ? requirementsOn(name) : [],
+            neededBy: c.reason === 'dependency' ? constraintsOn(name) : [],
         };
     });
 
     const keeps: PlanKeep[] = [];
-    for (const dep of reachableDeps()) {
+    for (const dep of dependencies) {
         if (changes.has(dep)) continue;
         const installed = installedOf(dep);
         if (installed) keeps.push({ name: dep, version: installed.version, neededBy: requirementsOn(dep).filter((r) => changes.has(r.by)) });
@@ -526,15 +530,19 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
 
     // Installed packages, left as they are, that use something this plan moves.
     const dependents: Dependent[] = [];
-    for (const name of changes.keys()) {
+    for (const [name, change] of changes) {
         for (const r of requirementsOn(name)) {
             if (changes.has(r.by)) continue;
+            // Count users that gain a working dependency, but not an unrelated
+            // installation that was broken before and stays broken.
+            const ok = satisfiesPkgRange(change.version, r.range);
+            if (!ok && (!change.from || !satisfiesPkgRange(change.from, r.range))) continue;
             dependents.push({
                 name: r.by,
                 version: versionAfter(r.by) ?? '',
                 uses: name,
                 range: r.range,
-                ok: satisfiesPkgRange(changes.get(name)?.version ?? '', r.range),
+                ok,
             });
         }
     }
@@ -565,7 +573,7 @@ function newestFitting(state: PlanState, name: string, above: string | undefined
  */
 export function defaultTarget(state: PlanState, kind: 'install' | 'update', name: string): string | undefined {
     const pkg = state.packages[name];
-    if (!pkg) return undefined;
+    if (!pkg || unreadManifest(pkg.installed?.invalid)) return undefined;
     const above = kind === 'update' ? pkg.installed?.version : undefined;
     let fallback: string | undefined;
     for (const v of newestFirst(pkg.versions)) {
@@ -643,7 +651,7 @@ const fixIf = (state: PlanState, request: PlanRequest): PlanRequest | undefined 
 };
 
 /** Refusals that come from what a version needs or what uses it — not from the version itself. */
-const DEPENDENCY_BLOCKS = new Set<PlanBlock['code']>(['conflict', 'breaks', 'unknown']);
+const DEPENDENCY_BLOCKS = new Set<PlanBlock['code']>(['conflict', 'breaks', 'unknown', 'pendingJob']);
 
 /**
  * The window behind a card's reason (issue #1587): clicking the reason opens the plan
@@ -746,6 +754,8 @@ export function packageStatus(state: PlanState, name: string): PkgStatus {
 export function packageOfCard(card: APP_INFO): PlanPackage {
     return {
         name: card.name,
+        ...(card.installed_unpublished && { unpublished: true }),
+        ...(card.pendingJob && { pendingJob: true }),
         versions: card.versions ?? [],
         repo: card.github?.full_name || undefined,
         installed: card.installed_frontend
@@ -763,7 +773,7 @@ export function packageOfCard(card: APP_INFO): PlanPackage {
 
 /** The plan state for one catalog build. Stray directories are not packages and are left out. */
 export function planStateFromCatalog(all: APP_INFO[], serverVersion: string, hub: CatalogMode, scanWarnings: LocalArchiveScanError[] = []): PlanState {
-    const packages: Record<string, PlanPackage> = {};
+    const packages: Record<string, PlanPackage> = Object.create(null);
     for (const card of all) if (card?.name && !card.stray) packages[card.name] = packageOfCard(card);
     const duplicates: Record<string, string[]> = {};
     for (const w of scanWarnings) if (w.duplicateOf) (duplicates[w.duplicateOf] ??= []).push(w.archive);

@@ -1,5 +1,4 @@
-import { DashboardQueryParser } from './DashboardQueryParser';
-import { DashboardQueryParser as PublicDashboardQueryParser } from '../public-dashboard/utils/DashboardQueryParser';
+import { parseDashboardSeries } from './DashboardQueryParser';
 import { DefaultTagTableOption } from './eChartHelper';
 import { renumberBlockIndicesAfterDelete, renumberXAxisAfterDelete } from './helpers/Dashboard/BlockHelper';
 
@@ -29,7 +28,7 @@ const tagBlock = (aId: string, aTag: string) => ({
 });
 
 const parse = (aBlocks: any[], aXAxis: any) =>
-    DashboardQueryParser('advScatter', 'TIME_VALUE' as any, aBlocks, [], [], aXAxis, {
+    parseDashboardSeries('advScatter', 'TIME_VALUE' as any, aBlocks, [], [], aXAxis, {
         interval: { IntervalType: '', IntervalValue: '' },
         start: 1,
         end: 2,
@@ -37,15 +36,15 @@ const parse = (aBlocks: any[], aXAxis: any) =>
 
 describe('an Adv scatter survives an x-axis index that no longer resolves', () => {
     test('a valid index still drives the x-axis', () => {
-        const [sQueries]: any = parse([tagBlock('a', 't1'), tagBlock('b', 't2')], [{ useBlockList: [1] }]);
+        const { slots } = parse([tagBlock('a', 't1'), tagBlock('b', 't2')], [{ useBlockList: [1] }]);
         // Every series query embeds the x-axis series' SQL, so the chosen block's tag shows up in all of them.
-        expect(sQueries[0].query).toContain("'t2'");
+        expect(slots[0].query.query).toContain("'t2'");
     });
 
     test('an index left over from a deleted block falls back to the first series', () => {
         expect(() => parse([tagBlock('a', 't1')], [{ useBlockList: [1] }])).not.toThrow();
-        const [sQueries]: any = parse([tagBlock('a', 't1')], [{ useBlockList: [1] }]);
-        expect(sQueries[0].query).toContain("'t1'");
+        const { slots } = parse([tagBlock('a', 't1')], [{ useBlockList: [1] }]);
+        expect(slots[0].query.query).toContain("'t1'");
     });
 
     test('a panel with no useBlockList at all does not throw', () => {
@@ -97,22 +96,34 @@ describe('deleting a block renumbers the series indices the axes hold', () => {
 describe('a shared link reads the same Adv scatter (#1566)', () => {
     const sTime = { interval: { IntervalType: '', IntervalValue: '' }, start: 1, end: 2 } as any;
     test('an index left over from a deleted block falls back to the first series there too', () => {
-        const sArgs = ['advScatter', 'TIME_VALUE' as any, [tagBlock('a', 't1')], [], [], [{ useBlockList: [1] }], sTime] as Parameters<typeof DashboardQueryParser>;
-        expect(() => PublicDashboardQueryParser(...sArgs)).not.toThrow();
-        expect(PublicDashboardQueryParser(...sArgs)).toEqual(DashboardQueryParser(...sArgs));
+        const sArgs = ['advScatter', 'TIME_VALUE' as any, [tagBlock('a', 't1')], [], [], [{ useBlockList: [1] }], sTime] as Parameters<typeof parseDashboardSeries>;
+        const previous = window.location.href;
+        try {
+            window.history.replaceState(null, '', '/web/ui/');
+            const editor = parseDashboardSeries(...sArgs).slots[0];
+            window.history.replaceState(null, '', '/web/ui/board/A.dsh');
+            expect(() => parseDashboardSeries(...sArgs)).not.toThrow();
+            const shared = parseDashboardSeries(...sArgs).slots[0];
+            expect(shared.alias).toEqual(editor.alias);
+            expect(shared.query.sql).toEqual(editor.query.sql);
+            expect(shared.query.query).toContain("'t1'");
+            expect(shared.query.query).toContain('/db/tql');
+        } finally {
+            window.history.replaceState(null, '', previous);
+        }
     });
 
     test('its x-axis fetch inside the TQL goes to /db/tql, the editor\'s to /web/api/tql', () => {
         const sPath = window.location.pathname;
-        const sArgs = ['advScatter', 'TIME_VALUE' as any, [tagBlock('a', 't1'), tagBlock('b', 't2')], [], [], [{ useBlockList: [1] }], sTime] as Parameters<typeof DashboardQueryParser>;
+        const sArgs = ['advScatter', 'TIME_VALUE' as any, [tagBlock('a', 't1'), tagBlock('b', 't2')], [], [], [{ useBlockList: [1] }], sTime] as Parameters<typeof parseDashboardSeries>;
         try {
             window.history.replaceState(null, '', '/web/ui/');
-            const [sEditor]: any = DashboardQueryParser(...sArgs);
-            expect(sEditor[0].query).toContain('/web/api/tql');
+            const sEditor = parseDashboardSeries(...sArgs).slots[0].query;
+            expect(sEditor.query).toContain('/web/api/tql');
             window.history.replaceState(null, '', '/web/ui/board/A.dsh');
-            const [sPublic]: any = PublicDashboardQueryParser(...sArgs);
-            expect(sPublic[0].query).toContain('/db/tql');
-            expect(sPublic[0].query).not.toContain('/web/api/tql');
+            const sPublic = parseDashboardSeries(...sArgs).slots[0].query;
+            expect(sPublic.query).toContain('/db/tql');
+            expect(sPublic.query).not.toContain('/web/api/tql');
         } finally {
             window.history.replaceState(null, '', sPath);
         }

@@ -1,20 +1,21 @@
-import { isCountAllAggregator } from '@/utils/aggregatorConstants';
-import { toSqlValueExpression, toSqlValueExpressionForAggregator } from '@/utils/dashboardJsonValue';
+import { isCountAllAggregator, isFirstOrLastAggregator, isValueOrNoneAggregator } from '@/utils/aggregatorConstants';
+import { parseJsonValueField, toSqlValueExpressionForAggregator } from '@/utils/dashboardJsonValue';
 import { isNonDateTimeBaseTimeColumn } from '@/utils/timeFieldColumns';
 import { toSqlColumnName, toSqlTableName } from '@/utils/dashboardSqlName';
-import { sqlString } from '@/utils/queryText';
-import { filterValueSql } from '@/utils/dashboardFilterOperators';
+import type { VariableMatcher } from './dashboardVariableText';
+import { collapsedTagCondition, fullTypingConditions, isSingleVariable } from './dashboardConditions';
+import { sqlString } from './queryText';
 
 const ADMIN_ID = 'SYS';
 
 const buildDateBinCaseExpression = (timeColumn: string, periodUnit = `'{{period_unit}}'`, periodValue = '{{period_value}}') =>
     `TO_TIMESTAMP(CASE ${periodUnit} WHEN 'day' THEN DATE_BIN('day', ${periodValue}, ${timeColumn}) WHEN 'hour' THEN DATE_BIN('hour', ${periodValue}, ${timeColumn}) WHEN 'min' THEN DATE_BIN('minute', ${periodValue}, ${timeColumn}) ELSE DATE_BIN('second', ${periodValue}, ${timeColumn}) END) / 1000000`;
 
-const buildIntervalNanosecondsCaseExpression = (periodUnit = `'{{period_unit}}'`, periodValue = '{{period_value}}') =>
+const buildIntervalNanosecondsCaseExpression = (periodUnit: string, periodValue: string) =>
     `CASE ${periodUnit} WHEN 'day' THEN ${periodValue} * 86400000000000 WHEN 'hour' THEN ${periodValue} * 3600000000000 WHEN 'min' THEN ${periodValue} * 60000000000 ELSE ${periodValue} * 1000000000 END`;
 
-const buildNumericBaseTimeBucketExpression = (timeColumn: string) => {
-    const intervalExpression = buildIntervalNanosecondsCaseExpression();
+const buildNumericBaseTimeBucketExpression = (timeColumn: string, periodUnit: string, periodValue: string) => {
+    const intervalExpression = buildIntervalNanosecondsCaseExpression(periodUnit, periodValue);
     return `(${timeColumn} / (${intervalExpression}) * (${intervalExpression})) / 1000000`;
 };
 
@@ -42,92 +43,92 @@ export const normalizeFullTypingOption = (option: Partial<FullTypingOption> | un
     dirty: option?.dirty ?? (option?.text?.trim() !== ''),
 });
 
-export const buildFullTypingQuery = (blockInfo: any) => {
-    const tableName = toSqlTableName(
+function metricExpression(value: string, aggregator: string, jsonKey: string, columns?: any[], variables?: VariableMatcher) {
+    if (variables) {
+        // Without a catalog, keep the source's quoting decision. Reclassifying VALUE - {{period_value}}
+        // after substitution would turn the expression into a column named "VALUE - 5".
+        if (!columns?.length && !jsonKey && !parseJsonValueField(value)) return variables.sql(toSqlColumnName(value, columns));
+        value = variables.sql(value);
+        jsonKey = variables.identifier(jsonKey);
+    }
+    return toSqlValueExpressionForAggregator(value, aggregator, jsonKey, columns);
+}
+
+export const buildFullTypingQuery = (blockInfo: any, variables?: VariableMatcher) => {
+    // Resolve each source field once. Generated aliases and SQL keywords can also be CSV keys.
+    const sql = (text: string) => variables ? variables.sql(text) : text;
+    const explicit = (text: string) => variables ? variables.explicit(text) : text;
+    const table = toSqlTableName(
         blockInfo?.customTable || `${blockInfo.table}`.match(/\{\{.*\}\}/) ? blockInfo.table : blockInfo.table.split('.').length === 1 ? `${ADMIN_ID}.${blockInfo.table}` : blockInfo.table
     );
-    const nameColumn = toSqlColumnName(blockInfo?.name ?? '');
-    const rawTimeColumn = blockInfo?.time ?? '';
-    const timeColumn = toSqlColumnName(rawTimeColumn);
-    let useAgg =
-        blockInfo?.aggregator !== '' && blockInfo?.aggregator?.toUpperCase() !== 'VALUE' && blockInfo?.aggregator?.toUpperCase() !== 'NONE';
-    let useCountAll = isCountAllAggregator(blockInfo?.aggregator ?? '');
-    let valueColumn = blockInfo?.value ?? '';
-    let jsonKey = blockInfo?.jsonKey ?? '';
-    let aggregator = blockInfo?.aggregator ?? '';
-    let whereClauses: string[] = [];
-    let alias = blockInfo?.alias !== '' ? blockInfo?.alias : "'SERIES(0)'";
+    // FROM gives the matcher table-path context. Discard the prefix even if CSV renamed FROM.
+    const tableName = variables ? variables.sql('FROM ' + table).slice(variables.sql('FROM ').length) : table;
+    const timeField = String(blockInfo?.time ?? '');
+    const resolvedTime = sql(timeField);
+    // The matcher already quotes a variable inside a quoted identifier. Only the catalog
+    // needs the decoded name. Quotes in a bare variable's value belong to the name itself.
+    const quotedAxis = variables && timeField.startsWith('"') && timeField.endsWith('"') && isSingleVariable(timeField.slice(1, -1));
+    const timeColumn = quotedAxis ? resolvedTime : toSqlColumnName(resolvedTime);
+    const lookupTimeColumn = quotedAxis ? resolvedTime.slice(1, -1).replaceAll('""', '"') : resolvedTime;
+    const metric = blockInfo.useCustom ? blockInfo.values?.[0] : blockInfo;
+    const aggregator = explicit(metric?.aggregator ?? '');
+    const valueColumn = blockInfo.useCustom && metric?.value === '' ? false : metric?.value ?? '';
+    const sqlValueExpression = valueColumn ? metricExpression(String(valueColumn), aggregator, metric?.jsonKey ?? '', blockInfo?.tableInfo, variables) : valueColumn;
+    const alias = metric?.alias !== '' ? sql(String(metric?.alias)) : "'SERIES(0)'";
+    const whereClauses = blockInfo.useCustom ? fullTypingConditions(blockInfo, variables)
+        : blockInfo.tag !== '' ? [collapsedTagCondition(blockInfo, variables)] : [];
 
-    if (blockInfo.useCustom) {
-        useAgg =
-            blockInfo?.values?.[0]?.aggregator !== '' &&
-            blockInfo?.values?.[0]?.aggregator?.toUpperCase() !== 'VALUE' &&
-            blockInfo?.values?.[0]?.aggregator?.toUpperCase() !== 'NONE';
-        useCountAll = isCountAllAggregator(blockInfo?.values?.[0]?.aggregator ?? '');
-        valueColumn = blockInfo?.values?.[0]?.value !== '' ? blockInfo?.values?.[0]?.value : false;
-        jsonKey = blockInfo?.values?.[0]?.jsonKey ?? '';
-        aggregator = blockInfo?.values?.[0]?.aggregator !== '' ? blockInfo?.values?.[0]?.aggregator : '';
-        alias = blockInfo?.values?.[0]?.alias !== '' ? blockInfo?.values?.[0]?.alias : "'SERIES(0)'";
-        const activeFilters = blockInfo?.filter?.filter((item: any) => item?.useFilter) ?? [];
-        // Several NAME `in` rows are one list, as the panel query builds them: a comma is part of a tag
-        // name, so several tags are several rows (#1566). The list takes the place of the first row.
-        const nameInValues: string[] = [];
-        const NAME_IN_LIST = '\u0000NAME_IN_LIST';
-        whereClauses = activeFilters
-            .flatMap((filter: any) => {
-                if (filter.useTyping) return [filter.typingValue];
-
-                const useQuote = blockInfo.tableInfo.find((tableInfo: any) => tableInfo[0] === filter.column)?.[1] === 5;
-                const value = filterValueSql(filter.value, useQuote);
-                const column = toSqlColumnName(filter.column);
-                if (filter.column === 'NAME' && filter.operator === 'in') {
-                    nameInValues.push(value);
-                    return nameInValues.length === 1 ? [NAME_IN_LIST] : [];
-                }
-                return [`${column} ${filter.operator} ${value}`];
-            })
-            .map((clause: string) => (clause === NAME_IN_LIST ? `${toSqlColumnName('NAME')} in (${nameInValues.join(',')})` : clause));
-    } else if (blockInfo?.tag !== '') {
-        whereClauses = [`${nameColumn} IN (${sqlString(blockInfo?.tag)})`];
-    }
-
-    const sqlValueExpression = valueColumn ? toSqlValueExpression(String(valueColumn), jsonKey, blockInfo?.tableInfo) : valueColumn;
-    const sqlAggregateValueExpression = valueColumn ? toSqlValueExpressionForAggregator(String(valueColumn), aggregator, jsonKey, blockInfo?.tableInfo) : valueColumn;
-    let valueExpression = useAgg && valueColumn ? `${aggregator}(${sqlAggregateValueExpression}) AS ${alias}` : !useCountAll ? `(${sqlValueExpression}) AS ${alias}` : `COUNT(*) AS ${alias}`;
-
-    if (aggregator && valueColumn && (aggregator?.toUpperCase() === 'FIRST' || aggregator?.toUpperCase() === 'LAST')) {
-        valueExpression = `${aggregator}(${timeColumn}, ${sqlValueExpression}) AS ${alias}`;
-    }
-
-    if (aggregator?.toUpperCase() === 'DIFF' || aggregator?.toUpperCase() === 'DIFF (ABS)' || aggregator?.toUpperCase() === 'DIFF (NO-NEGATIVE)') {
-        valueExpression = `COUNT(*) AS ${alias}`;
-        useAgg = true;
-    }
-
-    const useNumericBaseTime = isNonDateTimeBaseTimeColumn(blockInfo?.tableInfo, rawTimeColumn);
-    const timeValueExpression = useNumericBaseTime ? buildNumericBaseTimeBucketExpression(timeColumn) : buildDateBinCaseExpression(timeColumn);
-    const timeRangeExpression = useNumericBaseTime ? `${timeColumn} BETWEEN {{from_ns}} AND {{to_ns}}` : `${timeColumn} BETWEEN FROM_TIMESTAMP({{from_ns}}) AND FROM_TIMESTAMP({{to_ns}})`;
-    const whereExpression = `(${timeRangeExpression})${whereClauses.length > 0 ? ' AND ' + whereClauses.join(' AND ') : ''}`;
-
-    if (!useAgg) {
-        return `SELECT TIME, VALUE AS ${alias} FROM (SELECT ${timeValueExpression} AS TIME, (${sqlValueExpression}) AS VALUE FROM ${tableName} WHERE ${whereExpression}) ORDER BY TIME`;
+    const useNumericBaseTime = isNonDateTimeBaseTimeColumn(blockInfo?.tableInfo, lookupTimeColumn);
+    const periodUnit = sqlString(explicit('{{period_unit}}'));
+    const periodValue = explicit('{{period_value}}');
+    const from = explicit('{{from_ns}}');
+    const to = explicit('{{to_ns}}');
+    const timeValueExpression = useNumericBaseTime
+        ? buildNumericBaseTimeBucketExpression(timeColumn, periodUnit, periodValue)
+        : buildDateBinCaseExpression(timeColumn, periodUnit, periodValue);
+    const timeRangeExpression = useNumericBaseTime ? `${timeColumn} BETWEEN ${from} AND ${to}` : `${timeColumn} BETWEEN FROM_TIMESTAMP(${from}) AND FROM_TIMESTAMP(${to})`;
+    const select = (outer: string, inner: string) => {
+        const query = `SELECT TIME, ${outer} AS ${alias} FROM (SELECT ${inner} FROM ${tableName} WHERE (${timeRangeExpression})`;
+        return query + (whereClauses.length ? ' AND ' + whereClauses.join(' AND ') : '');
+    };
+    if (aggregator === '' || isValueOrNoneAggregator(aggregator)) {
+        return select('VALUE', `${timeValueExpression} AS TIME, (${sqlValueExpression}) AS VALUE`) + ') ORDER BY TIME';
     }
 
     const subQueryColumns = [`${timeValueExpression} AS TIME`];
-    let outerValueExpression = valueExpression;
+    let outerValueExpression: string;
 
-    if (aggregator?.toUpperCase() === 'FIRST' || aggregator?.toUpperCase() === 'LAST') {
+    if (isFirstOrLastAggregator(aggregator)) {
         subQueryColumns.push(`${timeColumn} AS RAW_TIME`, `${sqlValueExpression} AS VALUE`);
-        outerValueExpression = `${aggregator}(RAW_TIME, VALUE) AS ${alias}`;
-    } else if (useCountAll) {
-        outerValueExpression = `COUNT(*) AS ${alias}`;
+        outerValueExpression = `${aggregator}(RAW_TIME, VALUE)`;
+    } else if (isCountAllAggregator(aggregator)) {
+        outerValueExpression = 'COUNT(*)';
     } else {
-        subQueryColumns.push(`${sqlAggregateValueExpression} AS VALUE`);
-        outerValueExpression = `${aggregator}(VALUE) AS ${alias}`;
+        subQueryColumns.push(`${sqlValueExpression} AS VALUE`);
+        outerValueExpression = `${aggregator}(VALUE)`;
     }
 
-    return `SELECT TIME, ${outerValueExpression} FROM (SELECT ${subQueryColumns.join(', ')} FROM ${tableName} WHERE ${whereExpression}) GROUP BY TIME ORDER BY TIME`;
+    return select(outerValueExpression, subQueryColumns.join(', ')) + ') GROUP BY TIME ORDER BY TIME';
 };
+
+// A stale dirty flag alone cannot prove that the saved text is still generated.
+// Ignore only outer whitespace so spaces inside tag literals stay significant.
+export function usesGeneratedQuery(block: any): boolean {
+    const option = block?.customFullTyping;
+    if (typeof option?.text !== 'string' || typeof block.table !== 'string') return false;
+    try {
+        return option.text.trim() === buildFullTypingQuery(block).trim();
+    } catch {
+        // Incomplete block metadata cannot establish a time source.
+        return false;
+    }
+}
+
+export function resolveFullTypingQuery(block: any, variables: VariableMatcher) {
+    return block.customFullTyping.dirty === false && usesGeneratedQuery(block)
+        ? buildFullTypingQuery(block, variables)
+        : variables.sql(block.customFullTyping.text ?? '');
+}
 
 export const enterFullTyping = (blockInfo: any): FullTypingOption => {
     const current = normalizeFullTypingOption(blockInfo?.customFullTyping);

@@ -1,4 +1,5 @@
-import { useReadTabsTransaction, useTabRuntimeCommands, useTabTransaction } from '@/features/tabs/runtime';
+import { hasDirtyPanel } from '@/features/tabs/runtime/panelDialog';
+import { useTabsRuntimeStore, useReadTabsTransaction, useTabRuntimeCommands, useTabTransaction } from '@/features/tabs/runtime';
 import type { FileMoveHandlers } from '@/api/repository/fileTree';
 import { captureFileObservation, type FileMutationContext } from '@/api/repository/fileWriteQueue';
 import { observeFileIdentity } from '@/utils/fileTargetInspection';
@@ -8,6 +9,7 @@ import {createNewBoardTab} from '@/components/mainContent/tabCloseUtils';
 
 /** Rename, drag and deletion share identity, result publication and readback. */
 export const useFileMutationTabs = (): ((source: string) => FileMoveHandlers) => {
+    const store = useTabsRuntimeStore();
     const { getBoards } = useReadTabsTransaction();
     const { updateBoards } = useTabRuntimeCommands();
     const run = useTabTransaction();
@@ -16,7 +18,7 @@ export const useFileMutationTabs = (): ((source: string) => FileMoveHandlers) =>
     const deleted = (source: string, context: FileMutationContext) => {
         if (!context.isCurrent()) return;
         run(tx => {
-            let next = applyFileDeleteResult(tx.getBoards(), path => context.scope.relation(path, source));
+            let next = applyFileDeleteResult(tx.getBoards(), path => context.scope.relation(path, source), board => hasDirtyPanel(store, board.id));
             if (next.length === 0) next = [createNewBoardTab(tx.allocateTabId())];
             tx.updateTabs((_, selected) => ({
                 boards: next, selectedTabId: next.some(board => board.id === selected) ? undefined : next[0].id,
@@ -38,7 +40,7 @@ export const useFileMutationTabs = (): ((source: string) => FileMoveHandlers) =>
             const targets = new Set(getBoards().filter(board => board.path && board.savedCode === false)
                 .map(board => destination(board.path + board.name)).filter((path): path is string => typeof path === 'string'));
             const observation = captureFileObservation();
-            updateBoards(boards => applyFileMoveResult(boards, destination, observation));
+            updateBoards(boards => applyFileMoveResult(boards, destination, observation, context.versionBeforeMutation));
             // Read an unknown baseline only after a confirmed move.
             // Reuse the loader after confirmation, retaining every editor's draft.
             await refresh(context, targets);

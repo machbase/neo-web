@@ -207,7 +207,7 @@ $.yield("removed " + target);
  * Delete `/work/public/<dir>` through {@link STRAY_REMOVE_SCRIPT}, then verify.
  *
  * The verify step is not ceremony: TQL can return before `/api/files` reflects the
- * change (the same lag `stepRmPkg` polls through), and the caller refreshes the
+ * change, and the caller refreshes the
  * catalog off that api — reporting success against a stale listing would leave the
  * card on screen and read as "the button did nothing".
  *

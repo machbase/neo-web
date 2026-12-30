@@ -31,7 +31,7 @@ export const isUnlinkedSource = (source: ReadonlyFileSource): source is Unlinked
 type NoBaseline = Readonly<{ status: 'none' }>;
 type TemplateBaseline<S> = Readonly<{ status: 'template'; value: S }>;
 type ConfirmedBaseline<S> = Readonly<{
-    status: 'confirmed'; value: S; token: string; fileRef: FileRef; observedAt: number;
+    status: 'confirmed'; value: S; token: string; fileRef: FileRef; observedAt: number; conflict?: true;
 }>;
 type UnconfirmedBaseline = Readonly<{ status: 'unconfirmed' }>;
 export type SavedBaseline<S> = NoBaseline | TemplateBaseline<S> | ConfirmedBaseline<S> | UnconfirmedBaseline;

@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next';
 import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix, type ManifestReadReason, type VersionMetaError } from '@/utils/version/utils';
 import type { PackageLog, StepFailure } from './pkgLifecycle/types';
 import type { PkgTypeKey } from './pkgTypes';
-import type { BrokenDep, Plan, PlanBlock, PlanState, PkgStatus, Requirement } from './pkgPlan';
+import { unreadManifest, type BrokenDep, type Plan, type PlanBlock, type PlanState, type PkgStatus, type Requirement } from './pkgPlan';
 
 export const ver = (v?: string) => (v ? (/^\d/.test(stripVPrefix(v)) ? `v${stripVPrefix(v)}` : v) : '');
 
@@ -119,6 +119,8 @@ export function blockText(block: PlanBlock, serverVersion: string, t: TFunction)
             const looking = t('pkg-plan.looking.message', { name: block.version ? `${name} ${ver(block.version)}` : name });
             return { text: block.neededBy?.length ? `${looking} ${requirementsText(block.neededBy, t)}.` : looking };
         }
+        case 'pendingJob':
+            return { text: t('extension-ui.pending.label', { name }), hint: t('extension-ui.recover.label') };
         case 'unknown': {
             const hint = duplicateHint(block.duplicates, t);
             if (block.also?.length && block.neededBy) {
@@ -270,7 +272,7 @@ export function planChecks(plan: Plan, state: PlanState, t: TFunction): CheckLin
 export function installedChecks(state: PlanState, name: string, t: TFunction): CheckLine[] {
     const installed = state.packages[name]?.installed;
     if (!installed) return [];
-    const out = serverChecks(installed, state.serverVersion, t, !installed.version && !!installed.invalid);
+    const out = serverChecks(installed, state.serverVersion, t, unreadManifest(installed.invalid) || (!installed.version && !!installed.invalid));
 
     const deps = Object.entries(installed.neoDependencies ?? {});
     if (deps.length === 0 && !installed.invalid) out.push({ mark: 'ok', text: t('pkg-version.no-deps.label'), group: 'deps' });

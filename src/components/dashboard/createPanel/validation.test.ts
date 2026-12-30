@@ -1,10 +1,23 @@
 import {
     TAG_INDEPENDENT_PANEL_TYPES,
+    tableInputsReady,
     getPanelEditorIssue,
     getFirstMissingTagSelectionBlockId,
     getFirstMissingTimeFieldBlockId,
     getFirstMissingValueFieldBlockId,
 } from './validation';
+
+test('an invalidated column source blocks every row until confirmed, independently of stat conversion', () => {
+    const key = { rowKey: 'row', tableRevision: 1 };
+    for (const conversion of [undefined, 'ready'] as const) {
+        const ready = { ...key, conversion, columns: { source: 'table' } };
+        expect(tableInputsReady([key, ready])).toBe(true);
+        expect(tableInputsReady([ready, { ...key, conversion, columns: null }])).toBe(false);
+    }
+    for (const conversion of ['editing', 'awaiting-tables', 'awaiting-columns', 'failed'] as const) {
+        expect(tableInputsReady([{ ...key, conversion, columns: { source: 'table' } }])).toBe(false);
+    }
+});
 
 const createTagBlock = (overrides: Record<string, any> = {}) => ({
     id: 'b1',
@@ -29,11 +42,6 @@ describe('getFirstMissingTagSelectionBlockId', () => {
         {
             name: 'excludes Tql chart panels even with an empty default tag block',
             panelOption: createPanelOption('Tql chart', [createTagBlock({ id: 'b1', tag: '' })]),
-            expectedBlockId: undefined,
-        },
-        {
-            name: 'excludes Video panels with an empty tag block (regression)',
-            panelOption: createPanelOption('Video', [createTagBlock({ id: 'b1', tag: '' })]),
             expectedBlockId: undefined,
         },
         {
@@ -78,7 +86,7 @@ describe('getFirstMissingTagSelectionBlockId', () => {
     });
 
     test('TAG_INDEPENDENT_PANEL_TYPES matches the ChartTypeList keys used for exclusion', () => {
-        expect(TAG_INDEPENDENT_PANEL_TYPES).toEqual(['Video', 'Tql chart']);
+        expect(TAG_INDEPENDENT_PANEL_TYPES).toEqual(['Tql chart']);
     });
 });
 
@@ -131,7 +139,6 @@ describe('getFirstMissingTimeFieldBlockId', () => {
 
     test('panels that do not use blocks are skipped', () => {
         expect(getFirstMissingTimeFieldBlockId(panel([block()], 'Tql chart'))).toBeUndefined();
-        expect(getFirstMissingTimeFieldBlockId(panel([block()], 'Video'))).toBeUndefined();
     });
 
     test('a malformed panel is not an error', () => {

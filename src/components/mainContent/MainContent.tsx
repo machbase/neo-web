@@ -4,7 +4,7 @@ import type { TabId } from '@/features/tabs/core';
 import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import {
-    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, useAuthExpired, usePinnedTabId, useReadTabsTransaction,
+    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, usePinnedTabId, useReadTabsTransaction,
     useSelectedTabId, useTabById, useTabMetaById, useTabOrder, useTabPanelIds, useTabRuntimeCommands, useTabShallowSelector,
 } from '@/features/tabs/runtime';
 import { ErrorBoundary, Tabs } from '@/design-system/components';
@@ -119,7 +119,7 @@ const isSaveCheck = (type: string) => type !== 'taz' && EDITABLE_FILE_EXTENSIONS
 /** `pTabBarSlot`: where the tab bar is drawn — the row over the side panel and the page (Home). It is one part with
  *  the pages, so it stays in this component; null while the row is not there yet, undefined to draw it in place. */
 const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat, pTabBarSlot }: any) => {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
     const tabIds: readonly string[] = useTabOrder();
     const sPinnedId = usePinnedTabId();
     const sSelectedTab = useSelectedTabId();
@@ -135,7 +135,6 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     const [sTabContextMenu, setTabContextMenu] = useState(DEFAULT_CONTEXT_MENU_STATE);
     const [sTabDragInfo, setTabDragInfo] = useState<TabDragState>({ draggedTabId: null, targetTabId: null, end: false });
     const sBodyRef = useRef<any>(null);
-    useAuthExpired();
     // Selecting an `APP: x` tab reveals package x in the App Store panel. It does
     // NOT reach into the panel's own state directly: `useRevealPkgView` owns the
     // "only packages with a side.html get a pill" rule and the cached probe that
@@ -167,7 +166,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                         board: sFilterBoard, fileType: sFileType, sessionRevision: meta.sessionRevision,
                         beforeWrite: async () => isCurrentLifetime(sSignal),
                         canApply: () => isCurrentLifetime(sSignal),
-                        getSaveBoards,
+                        getSaveBoards, getRemountRevision: id => getStateSnapshot().meta.tabById[id]?.meta.remountRevision,
                         onFailure: (reason, details) => {
                             if (details?.fallbackUsed) failureCode = details.code;
                             else failureReason = reason;
@@ -189,7 +188,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 setSaveOwner(current => current ?? sFilterBoard);
             }
         }
-    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, i18n, saveDocument]);
+    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, saveDocument]);
 
     const closeFailedDialog = (aClose: (aOpen: boolean) => void, aError: Error) => {
         aClose(false);
@@ -275,14 +274,10 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
             }
         });
 
-        if (sBodyRef.current) {
-            resizeObserver.observe(sBodyRef.current);
-        }
-
+        const body = sBodyRef.current;
+        if (body) resizeObserver.observe(body);
         return () => {
-            if (sBodyRef.current) {
-                resizeObserver.unobserve(sBodyRef.current);
-            }
+            if (body) resizeObserver.unobserve(body);
         };
     }, []);
 

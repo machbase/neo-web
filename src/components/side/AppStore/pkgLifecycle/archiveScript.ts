@@ -1,3 +1,5 @@
+import { ARCHIVE_LINKS } from './archiveLinks';
+import { SOURCE_NAMES } from './sourceNames';
 import { SCRIPT_ERROR_SENTINEL } from './types';
 
 // issue #1452 — the ONE implementation of "which archives are in the archive
@@ -35,7 +37,7 @@ import { SCRIPT_ERROR_SENTINEL } from './types';
  *   - `fs.readdirSync` INCLUDES `.` and `..` — not filtering them was observed
  *     killing the script outright.
  *   - `fs.statSync(p).isDirectory` is a FUNCTION, not a boolean.
- *   - `new zip.Zip(path).getEntries()` needs no extraction; entry keys are
+ *   - `zip.unzipSync(snapshot)` needs no extraction; entry keys are
  *     `{ name, data, isDir, … }` and `entry.data` is an **ArrayBuffer**
  *     (`String(data)` yields "[object ArrayBuffer]" — see `toText`).
  *   - `require('archive/tar')` exposes the same shape:
@@ -56,9 +58,10 @@ import { SCRIPT_ERROR_SENTINEL } from './types';
  *     which yields {@link SCRIPT_ERROR_SENTINEL} and then throws. See
  *     `script.ts:runScript` for the measurement.
  */
-export const ARCHIVE_SCRIPT_PRELUDE = `
+export const ARCHIVE_HELPERS = `
+${SOURCE_NAMES}
+${ARCHIVE_LINKS}
 var zip = require("archive/zip");
-var fs = require("fs");
 
 // ---------------------------------------------------------------------------
 // HOW A SCRIPT REPORTS ITS OWN FAILURE — YIELD FIRST, THROW SECOND
@@ -310,7 +313,7 @@ function isUnsafeEntryName(name) {
 // came out of. Adding a format means adding a branch here and an ARCHIVE_KINDS
 // row, and nothing else.
 //
-//   .zip           new zip.Zip(path).getEntries()
+//   .zip           zip.unzipSync(snapshot)
 //   .tar           tar.untarSync(readFileSync(path, "buffer"))
 //   .tar.gz/.tgz   tar.untarSync(zlib.gunzipSync(readFileSync(path, "buffer")))
 //
@@ -320,15 +323,14 @@ function isUnsafeEntryName(name) {
 //
 // Throws on anything it cannot read, INCLUDING an unsafe member name. The scan
 // turns that into one { archive, error } record; the extract aborts on it.
-function readArchiveEntries(path, kind) {
-    var k = kind || archiveKind(path);
+function readArchiveEntries(k, snapshot) {
     var entries;
 
     if (k === "zip") {
-        entries = new zip.Zip(path).getEntries();
+        entries = zip.unzipSync(snapshot);
     } else if (k === "tar" || k === "targz") {
         if (!tar || typeof tar.untarSync !== "function") throw new Error("this runtime has no archive/tar module");
-        var bytes = fs.readFileSync(path, "buffer");
+        var bytes = snapshot;
         if (k === "targz") {
             if (!zlib || typeof zlib.gunzipSync !== "function") throw new Error("this runtime has no zlib.gunzipSync");
             bytes = zlib.gunzipSync(bytes);
@@ -378,6 +380,32 @@ function readRootPackageJson(entries) {
     return null;
 }
 
+function verifyMembers(entries, bytes, format, manifest) {
+    const names = entries.map(e => String(e.name || e.Name).split(String.fromCharCode(92)).join("/"));
+    checkSourceNames(names);
+    const files = new Set();
+    for (const name of names) {
+        if (name.endsWith("/")) continue;
+        const canonical = name.split("/").filter(n => n && n !== ".").join("/");
+        if (files.has(canonical)) throw Error("Duplicate archive entry: " + name);
+        files.add(canonical);
+    }
+    if (!manifest || !Object.prototype.hasOwnProperty.call(manifest, "neoExtensions")) return;
+    if (format === "zip") checkZipModes(bytes);
+    else if (entries.some(e => e.type === "symlink" || e.type === "link" || e.linkname)) throw Error("Link in release archive");
+}
+
+// The catalog shares this listing with the installed copy scan. A link must
+// never count as a second archive or as an installed package directory.
+function publicEntries() {
+    try {
+        return fs.readdirSync(ARCHIVE_DIR).filter(n => n !== "." && n !== "..").map(name => {
+            try { return { name: String(name), stat: fs.lstatSync(ARCHIVE_DIR + name) }; }
+            catch (e) { return { name: String(name) }; }
+        });
+    } catch (e) { return []; }
+}
+
 // Every archive in ARCHIVE_DIR (.zip / .tar / .tar.gz / .tgz), as
 //   { archive, name, version, minServer, maxServer, neoDependencies, neoTypes, description }   (readable)
 //   { archive, error }                                   (not readable)
@@ -394,33 +422,21 @@ function readRootPackageJson(entries) {
 // THE FILE NAME IS NOT THE TRUTH. /public/ really does contain
 // neo-pkg-replication-1.0.5.zip whose package.json says version 1.0.4 — so
 // name/version come from the root package.json and from nowhere else.
-function scanArchives() {
+function scanArchives(wantedName, wantedVersion, listing) {
     var out = [];
-
-    var names;
-    try {
-        // "." / ".." are REAL entries here — see the doc comment.
-        names = fs.readdirSync(ARCHIVE_DIR).filter(function (n) { return n !== "." && n !== ".."; });
-    } catch (e) {
-        return out;
-    }
-
-    for (var i = 0; i < names.length; i++) {
-        var fileName = String(names[i]);
+    for (const file of listing || publicEntries()) {
+        var fileName = file.name;
         var kind = archiveKind(fileName);
         // ("._pkg.zip": what macOS leaves beside a copied pkg.zip, not an archive)
         if (kind === "" || isMetaSegment(fileName)) continue;
         var full = ARCHIVE_DIR + fileName;
-
-        try {
-            var st = fs.statSync(full);
-            var isDir = typeof st.isDirectory === "function" ? st.isDirectory() : !!st.isDirectory;
-            // A DIRECTORY whose name happens to end in .tar/.zip is an installed
-            // package, not an archive — checked before the unsupported report so
-            // it stays silent.
-            if (isDir) continue;
-        } catch (e) {
+        if (!file.stat) {
             out.push({ archive: fileName, error: "stat failed" });
+            continue;
+        }
+        if (file.stat.isDirectory()) continue;
+        if (!file.stat.isFile() || file.stat.isSymbolicLink()) {
+            out.push({ archive: fileName, error: "Expected regular file" });
             continue;
         }
 
@@ -430,17 +446,20 @@ function scanArchives() {
         }
 
         try {
-            var meta = readRootPackageJson(readArchiveEntries(full, kind));
+            var snapshot = fs.readFileSync(full, "buffer");
+            var entries = readArchiveEntries(kind, snapshot);
+            var meta = readRootPackageJson(entries);
             if (!meta) {
                 out.push({ archive: fileName, error: "no <root>/package.json" });
                 continue;
             }
+            verifyMembers(entries, snapshot, kind, meta);
             // package.json is the whole vocabulary: name / version / description
             // (optional) / minServerVersion (optional, renamed to minServer for
             // every consumer downstream). There is no icon, docs, github block or
             // release history in it, and inventing one here would put fabricated
             // metadata on the card.
-            out.push({
+            var record = {
                 archive: fileName,
                 name: meta.name,
                 version: meta.version,
@@ -452,7 +471,11 @@ function scanArchives() {
                 // what the package is (app / library), checked by the browser too (readNeoTypes)
                 neoTypes: meta.neoTypes,
                 description: meta.description
-            });
+            };
+            if (wantedName && matchArchives([record], wantedName, wantedVersion).length) {
+                record.entries = entries;
+            }
+            out.push(record);
         } catch (e) {
             // Unreadable container / malformed package.json / an entry name that
             // escapes its directory: this archive only.
@@ -603,30 +626,19 @@ function hasGitDir(dirPath) {
 // and its name and nothing else; a failure to list ARCHIVE_DIR at all answers two
 // empty maps — i.e. "no information", which the browser reads as the pre-#1452
 // fallback rather than as "no icons exist" / "nothing is manually extracted".
-function scanInstalled() {
+function scanInstalled(listing) {
     var out = { icons: {}, names: {}, dirs: {} };
-
-    var names;
-    try {
-        // Same "." / ".." filter as scanArchives — the real readdirSync includes
-        // them and not filtering was observed killing the script outright.
-        names = fs.readdirSync(ARCHIVE_DIR).filter(function (n) { return n !== "." && n !== ".."; });
-    } catch (e) {
-        return out;
-    }
-
-    for (var i = 0; i < names.length; i++) {
-        var name = String(names[i]);
+    for (const file of listing) {
+        var name = file.name;
         try {
-            var st = fs.statSync(ARCHIVE_DIR + name);
-            // isDirectory is a FUNCTION in this runtime, not a boolean.
-            var isDir = typeof st.isDirectory === "function" ? st.isDirectory() : !!st.isDirectory;
-            if (!isDir) continue;
-
+            if (!file.stat || file.stat.isSymbolicLink() || !file.stat.isDirectory()) continue;
             var files = fs.readdirSync(ARCHIVE_DIR + name + "/").filter(function (n) { return n !== "." && n !== ".."; });
             var icon = pickIconFile(files);
             if (icon) out.icons[name] = icon;
 
+            if (!files.includes("package.json")) continue;
+            var manifest = fs.lstatSync(ARCHIVE_DIR + name + "/package.json");
+            if (manifest.isSymbolicLink() || !manifest.isFile()) continue;
             var meta = readInstalledManifest(ARCHIVE_DIR + name);
             if (meta) {
                 out.names[name] = meta.name;
@@ -680,3 +692,6 @@ function archiveNames(records) {
     return out.join(", ");
 }
 `;
+
+// Managed jobs already provide fs through SERVER_FS.
+export const ARCHIVE_SCRIPT_PRELUDE = 'var fs = require("fs");\n' + ARCHIVE_HELPERS;

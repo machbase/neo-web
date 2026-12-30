@@ -1,3 +1,4 @@
+import { PkgDetailActions } from './PkgDetailChecks';
 // issue #1587 — what a card says about its package against the server range and the
 // packages it needs: the reason in the description's place, a dot on the icon for the
 // serious ones, and the fix as a button that opens the plan window.
@@ -136,4 +137,46 @@ test('an update that can only be refused: no Update button, and the reason opens
     expect(dialog.getByText('Update neo-pkg-auth-core to v3.0.0')).toBeInTheDocument();
     expect(dialog.getByRole('alert').textContent).toBe('v3.0.0 would break neo-pkg-portal v1.0.0 (needs ^2.0.0).Update neo-pkg-portal first.');
     expect(dialog.getByRole('button', { name: 'Update' })).toBeDisabled();
+});
+
+test('a pending repair target keeps its dependency status and one set of manual recovery actions', () => {
+    renderCards([MEDIA, { ...VIDEO_INSTALLED, pendingJob: { action: 'uninstall', outcome: 'pending_verification', stage: 'running-uninstall' } }]);
+    const video = within(card(VIDEO.name));
+    expect(video.getByTestId('package-status').textContent).toBe('Needs media ^3.3.0');
+    for (const name of ['Re-check status', 'Reset job', 'Complete uninstall']) {
+        expect(video.getByRole('button', { name })).toBeEnabled();
+    }
+    expect(video.queryByRole('button', { name: /^(Repair|Uninstall|Update)$/ })).not.toBeInTheDocument();
+});
+
+test('a detail tab opened during recovery follows the current catalog when the journal clears', () => {
+    const oldCard = { ...MEDIA, pendingJob: { action: 'update', outcome: 'pending_verification' } } as any;
+    render(
+        <TabsTestRoot initializeState={({ set }) => { set(gCatalogAll, [MEDIA] as any); set(gServerVersion, '8.7.3'); }}>
+            <PkgDetailActions app={oldCard} onPick={jest.fn()} />
+        </TabsTestRoot>
+    );
+    expect(screen.getByRole('button', { name: 'Uninstall' })).toBeEnabled();
+});
+
+test('the published version stays protected while retry of a withdrawn version asks first', async () => {
+    const notes = { ...MEDIA, name: 'notes', installed_version: '3.3.2', installed_unpublished: true };
+    renderCards([notes, { ...MEDIA, installed_version: '3.3.2' }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+    fireEvent.click(within(card('notes')).getByRole('button', { name: /Retry/ }));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(document.querySelector('.pkg-plan-row')?.textContent).toContain('3.3.2');
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+});
+
+test('a different build of the installed version cannot be retried', () => {
+    renderCards([{ ...MEDIA, installed_version: '3.3.2+linux', installed_unpublished: true, versions: [hub('3.3.2+windows')] }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+});
+
+test('retry requires an actual source for the installed version', () => {
+    renderCards([{ ...MEDIA, installed_version: '3.3.2', installed_unpublished: true, versions: [] }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+    fireEvent.click(within(card(MEDIA.name)).getByRole('button', { name: 'Select version' }));
+    expect(within(screen.getByTestId('pkg-version-menu')).getByRole('button', { name: 'Uninstall' })).toBeEnabled();
 });

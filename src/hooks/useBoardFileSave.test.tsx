@@ -1,10 +1,10 @@
 import i18n from '@/i18n';
 import { Toast } from '@/design-system/components';
 import {act, renderHook} from '@testing-library/react';
-import { exitTabSession, SessionExitReason, useTabBoards, useTabRuntimeCommands, useTabsRuntimeStore } from '@/features/tabs/runtime';
+import { exitTabSession, SessionExitReason, useReadTabsTransaction, useTabBoards, useTabRuntimeCommands, useTabsRuntimeStore } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
-import { subscribeFileOperations } from '@/api/repository/fileWriteQueue';
+import { notifyExternalFolderChange, stampFileSnapshot, subscribeFileOperations } from '@/api/repository/fileWriteQueue';
 import { loadTazBoard } from '@/components/tagAnalyzer/board/boardDocuments';
 import { useDashboardVariables } from '@/components/dashboard/variable/useDashboardVariables';
 import {useBoardFileSave} from './useBoardFileSave';
@@ -137,4 +137,40 @@ it('does not replay a TAZ load warning when acknowledging a snapshot after a lat
     expect(updated.savedCode).toBe(submitted.savedCode);
     expect(current.loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
     expect(isBoardSaved(updated)).toBe(false);
+});
+
+it.each([401, 403])('HTTP %i protects the live dashboard and unsaved edits after an intervening folder change', async status => {
+    const path = '/pull/';
+    const opened = stampFileSnapshot({ ...original, path, dashboard: { ...original.dashboard, title: 'LOCAL-A' } }, path + original.name);
+    rememberFileIdentity(path + original.name, path + original.name);
+    const view = renderHook(() => ({
+        save: useBoardFileSave(), read: useReadTabsTransaction(), commands: useTabRuntimeCommands(),
+    }), { wrapper: ({ children }) => <TabsTestRoot initialBoards={[opened, draft] as any}>{children}</TabsTestRoot> });
+    const current = () => view.result.current.read.getBoards()[0];
+    let sent!: () => void, release!: () => void;
+    const started = new Promise<void>(resolve => { sent = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const disk = { ...original.dashboard, title: 'EXTERNAL' };
+    const requests: string[] = [];
+    jest.mocked(request).mockImplementation(async (config: any) => {
+        requests.push(config.method);
+        if (config.method === 'GET') return JSON.stringify({ dashboard: disk }) as any;
+        sent();
+        await gate;
+        return { status, headers: {}, data: { success: false, reason: 'denied' } } as any;
+    });
+    await act(async () => {
+        const a = view.result.current.save(current());
+        await started;
+        view.result.current.commands.updateBoards(items => items.map(item => item.id === opened.id
+            ? { ...item, dashboard: { ...item.dashboard, title: 'LOCAL-B' } } : item));
+        const b = view.result.current.save(current());
+        notifyExternalFolderChange(path);
+        release();
+        expect(await Promise.all([a, b])).toEqual([false, false]);
+    });
+    expect(current()).toMatchObject({ dashboard: { title: 'LOCAL-B' }, savedCode: JSON.stringify(disk), savedBaseline: { conflict: true } });
+    await act(async () => { expect(await view.result.current.save(current())).toBe(false); });
+    expect(requests).toEqual(['POST', 'GET']);
+    expect(view.result.current.read.getBoards()[1]).toEqual(draft);
 });

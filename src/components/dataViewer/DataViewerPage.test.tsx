@@ -69,11 +69,9 @@ jest.mock('@/components/modal/TimeRangeModal', () => {
     const React = jest.requireActual<typeof import('react')>('react');
     const moment = jest.requireActual<typeof import('moment')>('moment');
     const Actual = jest.requireActual<{ default: any }>('@/components/modal/TimeRangeModal').default;
-    const modalCallbackValue = (value: unknown) => {
-        if (typeof value !== 'number') return value;
-        const displayed = moment.unix(value / 1000).format('YYYY-MM-DD HH:mm:ss');
-        return moment(displayed).unix() * 1000;
-    };
+    // The real TimeRangeModal preserves untouched numeric timestamps verbatim (including milliseconds
+    // and DST occurrence) instead of re-parsing its second-resolution display string.
+    const modalCallbackValue = (value: unknown) => value;
     // An edge the user actually retyped: the modal's own second-resolution text, an hour earlier
     // than what it opened with. Derived from the current edge rather than written out as a literal
     // — a fixed wall-clock string is only inside the window in the zone it was written in, and CI
@@ -115,6 +113,22 @@ jest.mock('@/components/modal/TimeRangeModal', () => {
                               onClick: () => props?.pSaveCallback?.(shiftedBackAnHour(props.pStartTime), modalCallbackValue(props.pEndTime)),
                           },
                           'edit-from-only'
+                      ),
+                      React.createElement(
+                          'button',
+                          {
+                              type: 'button',
+                              onClick: () => props?.pSaveCallback?.(1780293600000, 1780293600000),
+                          },
+                          'apply-same-second-point'
+                      ),
+                      React.createElement(
+                          'button',
+                          {
+                              type: 'button',
+                              onClick: () => props?.pSaveCallback?.(modalCallbackValue(props.pStartTime), 1780293600456),
+                          },
+                          'edit-to-same-second-ms'
                       )
                   ),
     };
@@ -3820,4 +3834,32 @@ test('translates the row position without changing the selected row data', async
         await act(async () => { await i18n.changeLanguage('en'); });
         expect(screen.getByText(original)).toBeInTheDocument();
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+describe('DataViewerPage millisecond time modal edits', () => {
+    test('keeps edited single-point and same-second end milliseconds instead of reverting to prior end', async () => {
+        renderPage();
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(1));
+
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        fireEvent.click(screen.getByText('apply-millisecond-range'));
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(2));
+        expect(queryTagDataArgs().at(-1)).toMatchObject({ from: 1780290000789, to: 1780293600123 });
+
+        // Edit both edges to the exact single point 1780293600000 (same second as prior end .123).
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        fireEvent.click(screen.getByText('apply-same-second-point'));
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(3));
+        expect(queryTagDataArgs().at(-1)).toMatchObject({ from: 1780293600000, to: 1780293600000 });
+
+        // Re-apply millisecond range, then edit only end to .456 inside the same second as prior .123.
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        fireEvent.click(screen.getByText('apply-millisecond-range'));
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(4));
+
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        fireEvent.click(screen.getByText('edit-to-same-second-ms'));
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(5));
+        expect(queryTagDataArgs().at(-1)).toMatchObject({ from: 1780290000789, to: 1780293600456 });
+    });
 });

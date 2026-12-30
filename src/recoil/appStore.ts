@@ -1,4 +1,5 @@
-import type { APP_INFO, PkgHubIssue } from '@/api/repository/appStore';
+import type { APP_INFO, CatalogMode } from '@/extensions/jobTypes';
+import type { PkgHubIssue } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import { searchPkgs } from '@/components/side/AppStore/catalogSearch';
 import { atom, selector } from 'recoil';
@@ -21,7 +22,7 @@ import { atom, selector } from 'recoil';
  * the switch has nothing left to avoid. Consumers that ask "is a hub download ruled
  * out?" test for `offline`; not having heard yet rules nothing out.
  */
-export type CatalogMode = 'waiting' | 'online' | 'offline';
+export type { CatalogMode } from '@/extensions/jobTypes';
 
 export interface CatalogStatus {
     mode: CatalogMode;
@@ -164,7 +165,7 @@ export type PkgCommand = 'install' | 'uninstall' | 'update' | 'start' | 'stop';
 
 /** Per-package in-flight command. Shared between catalog inline buttons and
  * the detail view so a single package can only have one operation at a time. */
-export const gPkgBusy = atom<Record<string, PkgCommand | null>>({
+export const gPkgBusy = atom<Record<string, { command: PkgCommand; owner: symbol } | null>>({
     key: 'gPkgBusy',
     default: {},
 });

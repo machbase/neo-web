@@ -8,7 +8,7 @@ import {
     isRangeWithin,
     shiftRange,
 } from '../../rangeExpression/rangeArithmetic';
-import type { AxisRange } from '../../rangeExpression/rangeModel';
+import type { AxisKind, AxisRange } from '../../rangeExpression/rangeModel';
 
 export type RangeButtonAction =
     | 'zoom-in-small'
@@ -26,10 +26,32 @@ export type RangeChange =
     | { type: 'navigator'; range: AxisRange }
     | { type: 'replace'; range: RangeState };
 
+/** Keep integer-ms time windows on integer ms during ratio/pixel chart interactions
+ *  so ordinary zoom/pan never invents sub-ms fractions that disable calendar formatting.
+ *  Sub-second windows and sub-ms data keep full floating-point precision. */
+export function snapTimeRangeForInteraction(
+    next: AxisRange,
+    source: AxisRange,
+    axisKind?: AxisKind,
+): AxisRange {
+    if (
+        axisKind !== 'time' ||
+        !Number.isInteger(source.start) ||
+        !Number.isInteger(source.end) ||
+        getRangeWidth(next) < TIME_INTERACTION_SNAP_MIN_WIDTH_MS
+    ) {
+        return next;
+    }
+    const start = Math.round(next.start);
+    const end = Math.round(next.end);
+    return start < end ? { start, end } : next;
+}
+
 export function enforceNavigatorTrackWidth(
     range: RangeState,
     navigatorTrackWidth: number,
     fixedRange: 'main' | 'navigator',
+    axisKind?: AxisKind,
 ): RangeState {
     const mainRangeWidth = getRangeWidth(range.mainRange);
     const navigatorRangeWidth = getRangeWidth(range.navigatorRange);
@@ -59,9 +81,13 @@ export function enforceNavigatorTrackWidth(
             mainRange: range.mainRange,
             navigatorRange: getEnclosingRange(
                 range.mainRange,
-                createRangeFromCenterAndWidth(
-                    getRangeCenter(range.mainRange),
-                    navigatorWidth,
+                snapTimeRangeForInteraction(
+                    createRangeFromCenterAndWidth(
+                        getRangeCenter(range.mainRange),
+                        navigatorWidth,
+                    ),
+                    range.navigatorRange,
+                    axisKind,
                 ),
             ),
         };
@@ -76,9 +102,13 @@ export function enforceNavigatorTrackWidth(
         1,
     );
     const mainRange = fitRangeWithinBounds(
-        createRangeFromCenterAndWidth(
-            getRangeCenter(range.mainRange),
-            navigatorRangeWidth * targetMainRatio,
+        snapTimeRangeForInteraction(
+            createRangeFromCenterAndWidth(
+                getRangeCenter(range.mainRange),
+                navigatorRangeWidth * targetMainRatio,
+            ),
+            range.mainRange,
+            axisKind,
         ),
         range.navigatorRange,
     );
@@ -92,15 +122,20 @@ export function enforceNavigatorTrackWidth(
 export function resolveButtonPress(
     range: RangeState,
     action: RangeButtonAction,
+    axisKind?: AxisKind,
 ): RangeState {
     switch (action) {
         case 'shift-main-left':
         case 'shift-main-right': {
-            const mainRange = shiftRange(
+            const mainRange = snapTimeRangeForInteraction(
+                shiftRange(
+                    range.mainRange,
+                    getRangeWidth(range.mainRange) *
+                        MAIN_RANGE_SHIFT_RATIO *
+                        (action === 'shift-main-left' ? -1 : 1),
+                ),
                 range.mainRange,
-                getRangeWidth(range.mainRange) *
-                    MAIN_RANGE_SHIFT_RATIO *
-                    (action === 'shift-main-left' ? -1 : 1),
+                axisKind,
             );
             let navigatorRange = range.navigatorRange;
 
@@ -125,11 +160,15 @@ export function resolveButtonPress(
         case 'shift-navigator-right':
             return resolveRangeChange(range, {
                 type: 'navigator',
-                range: shiftRange(
+                range: snapTimeRangeForInteraction(
+                    shiftRange(
+                        range.navigatorRange,
+                        getRangeWidth(range.navigatorRange) *
+                            NAVIGATOR_RANGE_SHIFT_RATIO *
+                            (action === 'shift-navigator-left' ? -1 : 1),
+                    ),
                     range.navigatorRange,
-                    getRangeWidth(range.navigatorRange) *
-                        NAVIGATOR_RANGE_SHIFT_RATIO *
-                        (action === 'shift-navigator-left' ? -1 : 1),
+                    axisKind,
                 ),
             });
         case 'zoom-in-small':
@@ -143,9 +182,13 @@ export function resolveButtonPress(
                   : action === 'zoom-out-small'
                     ? 2
                     : 4;
-            const nextMainRange = createRangeFromCenterAndWidth(
-                getRangeCenter(range.mainRange),
-                getRangeWidth(range.mainRange) * widthRatio,
+            const nextMainRange = snapTimeRangeForInteraction(
+                createRangeFromCenterAndWidth(
+                    getRangeCenter(range.mainRange),
+                    getRangeWidth(range.mainRange) * widthRatio,
+                ),
+                range.mainRange,
+                axisKind,
             );
             if (
                 !Number.isFinite(nextMainRange.start) ||
@@ -164,10 +207,14 @@ export function resolveButtonPress(
             return resolveRangeChange(range, {
                 type: 'replace',
                 range: {
-                    mainRange: createRangeFromCenterAndWidth(
-                        getRangeCenter(range.mainRange),
-                        getRangeWidth(range.mainRange) *
-                            FOCUS_MAIN_RANGE_WIDTH_RATIO,
+                    mainRange: snapTimeRangeForInteraction(
+                        createRangeFromCenterAndWidth(
+                            getRangeCenter(range.mainRange),
+                            getRangeWidth(range.mainRange) *
+                                FOCUS_MAIN_RANGE_WIDTH_RATIO,
+                        ),
+                        range.mainRange,
+                        axisKind,
                     ),
                     navigatorRange: range.mainRange,
                 },
@@ -222,3 +269,4 @@ const FOCUS_MAIN_RANGE_WIDTH_RATIO = 0.2;
 const INITIAL_MAIN_RANGE_WIDTH_RATIO = 0.25;
 const MINIMUM_SELECTION_WIDTH_PX = 36;
 const TARGET_SELECTION_WIDTH_PX = 40;
+const TIME_INTERACTION_SNAP_MIN_WIDTH_MS = 1_000;

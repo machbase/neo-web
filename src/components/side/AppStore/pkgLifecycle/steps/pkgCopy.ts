@@ -1,10 +1,12 @@
+import { fetchHubRelease } from '../releaseSource';
 import { addCommandLog, addLocalLog } from '../runProgress';
 import { runShell } from '../shell';
 import { waitForPkgPopulated } from '../fsProbe';
 import { deleteFile } from '@/api/repository/fileTree';
-import type { LifecycleContext, StepResult } from '../types';
+import type { LifecycleContext, ReleaseOptions, StepResult } from '../types';
 
-export async function stepPkgCopy(ctx: LifecycleContext, opts?: { force?: boolean }): Promise<StepResult> {
+export async function stepPkgCopy(ctx: LifecycleContext, opts?: ReleaseOptions): Promise<StepResult> {
+    if (ctx.job) return fetchHubRelease(ctx, opts);
     ctx.onProgress?.(opts?.force ? 'pkg copy -f' : 'pkg copy');
     // Pin the checkout to the hub-advertised release tag instead of HEAD when
     // available. Falls back to HEAD when ctx.tag is empty (hub entry missing

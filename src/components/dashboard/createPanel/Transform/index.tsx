@@ -1,3 +1,5 @@
+import type { EditorDraftSession } from '../editorSession';
+import { afterSeriesDelete } from '@/utils/helpers/Dashboard/BlockHelper';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { showFormulaError } from '../formulaError';
 import { Trans, useTranslation } from 'react-i18next';
@@ -11,15 +13,14 @@ import { getTqlChart } from '@/api/repository/machiot';
 import { Toast } from '@/design-system/components';
 import { BadgeStatus } from '@/components/badge';
 import { RxQuestionMark } from 'react-icons/rx';
-import { TRX_REPLACE_LIST } from '@/utils/Chart/TransformDataParser';
-import { getBlockLegendName } from '@/utils/DashboardQueryParser';
+import { scanTransformFormula, TRX_REPLACE_LIST } from '@/utils/Chart/TransformDataParser';
+import { getBlockLegendName, VariableParser } from '@/utils/DashboardQueryParser';
 import { TRX_FORMULA_EX } from './constants';
 import { Tooltip } from 'react-tooltip';
-import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
+import { variableMatcher } from '@/utils/dashboardVariableText';
 import { VscEye, VscEyeClosed } from 'react-icons/vsc';
 import { ChartType, E_CHART_TYPE } from '@/type/eChart';
 import { chartTypeConverter } from '@/utils/eChartHelper';
-import { replaceVariablesInTql } from '@/utils/TqlVariableReplacer';
 import { Button, Page, Input as DSInput, Textarea, BadgeSelect, Modal, ColorPicker } from '@/design-system/components';
 import type { BadgeSelectItem } from '@/design-system/components';
 
@@ -38,11 +39,13 @@ const colorList = [
 ];
 
 export const Transform = ({
+    session,
     pPanelOption,
     pVariables,
     pSetPanelOption,
     pBlockCount,
 }: {
+    session?: EditorDraftSession;
     pPanelOption: any;
     pVariables: any;
     pSetPanelOption: React.Dispatch<React.SetStateAction<any>>;
@@ -52,17 +55,23 @@ export const Transform = ({
     const [isModal, setIsModal] = useState<boolean>(false);
 
     function handleTransformBlockItem(aKey: TransformBlockKeyType, aValue: boolean | string | BadgeSelectItem, aIdx: number) {
-        const tmpTransformBlockList: TransformBlockType[] = JSON.parse(JSON.stringify(pPanelOption.transformBlockList));
+        const panel = session?.rows.panel ?? pPanelOption;
+        const tmpTransformBlockList: TransformBlockType[] = [...panel.transformBlockList];
+        if (!tmpTransformBlockList[aIdx]) return;
+        tmpTransformBlockList[aIdx] = { ...tmpTransformBlockList[aIdx] };
         if (typeof aValue === 'string' || typeof aValue === 'boolean') tmpTransformBlockList[aIdx][aKey] = aValue;
         else {
-            if (tmpTransformBlockList[aIdx].selectedBlockIdxList.includes(aValue.idx))
+            const list = tmpTransformBlockList[aIdx].selectedBlockIdxList ?? [];
+            if (list.includes(aValue.idx))
                 tmpTransformBlockList[aIdx].selectedBlockIdxList = tmpTransformBlockList[aIdx].selectedBlockIdxList.filter((item: number) => item !== aValue.idx);
-            else tmpTransformBlockList[aIdx].selectedBlockIdxList.push(aValue.idx);
+            else if (aValue.idx >= 0 && aValue.idx < TRX_REPLACE_LIST.length)
+                tmpTransformBlockList[aIdx].selectedBlockIdxList = [...list, aValue.idx];
+            else return;
         }
-        pSetPanelOption({ ...pPanelOption, transformBlockList: tmpTransformBlockList });
+        pSetPanelOption({ ...panel, transformBlockList: tmpTransformBlockList });
     }
     const handleTransformBlock = (aMode: 'ADD' | 'DELETE', aIdx: number) => {
-        const sTmpPanelOpt = JSON.parse(JSON.stringify(pPanelOption));
+        const sTmpPanelOpt = aMode === 'DELETE' ? afterSeriesDelete(pPanelOption, aIdx + 100) : pPanelOption;
         let tmpTransformBlockList: TransformBlockType[] = [];
         if (aMode === 'ADD') {
             const currentLength = sTmpPanelOpt?.transformBlockList?.length ?? 0;
@@ -79,10 +88,6 @@ export const Transform = ({
                 },
             ];
         } else {
-            if (sTmpPanelOpt.type === 'Text') {
-                if (sTmpPanelOpt?.chartOptions?.chartSeries?.[0] === aIdx + 100) sTmpPanelOpt.chartOptions.chartSeries = [];
-                if (sTmpPanelOpt?.chartOptions?.textSeries?.[0] === aIdx + 100) sTmpPanelOpt.chartOptions.textSeries = [];
-            }
             const newList = [...sTmpPanelOpt.transformBlockList];
             newList.splice(aIdx, 1);
             tmpTransformBlockList = newList;
@@ -91,10 +96,10 @@ export const Transform = ({
     };
     const getBlockList: BadgeSelectItem[] = useMemo((): BadgeSelectItem[] => {
         return (
-            pPanelOption?.blockList?.map((block: any, idx: number) => ({
+            pPanelOption?.blockList?.slice(0, TRX_REPLACE_LIST.length).map((block: any, idx: number) => ({
                 label: TRX_REPLACE_LIST[idx],
                 // The legend's name for the block, so two blocks on one table and column read as their tags (#1566).
-                name: block.customFullTyping.use ? t('panel-block.custom-index.label', { index: idx }) : getBlockLegendName(block),
+                name: block.customFullTyping?.use ? t('panel-block.custom-index.label', { index: idx }) : getBlockLegendName(block),
                 color: block.color,
                 idx: idx,
                 testId: `series-${encodeURIComponent(block.id)}`,
@@ -107,7 +112,8 @@ export const Transform = ({
             {(pPanelOption.transformBlockList as TransformBlockType[])?.map((item, index) => {
                 return (
                     <TransformBlock
-                        key={'transform-block-' + item.id + ''}
+                        key={session?.rows.transforms[index].key ?? 'transform-block-' + item.id}
+                        beginValidation={session && (() => session.beginValidation(index))}
                         pVariables={pVariables}
                         pTransformItem={item}
                         pQueryBlockList={getBlockList}
@@ -125,6 +131,7 @@ export const Transform = ({
     );
 };
 const TransformBlock = ({
+    beginValidation,
     pTransformItem,
     pVariables,
     pQueryBlockList,
@@ -134,6 +141,7 @@ const TransformBlock = ({
     handleItem,
     handleModal,
 }: {
+    beginValidation?: () => ReturnType<EditorDraftSession['beginValidation']>;
     pTransformItem: TransformBlockType;
     pVariables: any;
     pQueryBlockList: BadgeSelectItem[];
@@ -145,31 +153,29 @@ const TransformBlock = ({
 }) => {
     const { t } = useTranslation();
     const handleFormula = async () => {
-        if (pTransformItem?.selectedBlockIdxList.length > 0) {
-            let sMapValue = pTransformItem.value;
-            const sParsedVasParsedFormula = replaceVariablesInTql(sMapValue, pVariables, {
+        const finish = beginValidation ? beginValidation() : (valid: boolean, warn?: () => void) => {
+            handleItem('valid', valid);
+            warn?.();
+        };
+        if (!finish) return;
+        if (pTransformItem?.selectedBlockIdxList?.length > 0) {
+            const variables = variableMatcher(VariableParser(pVariables, {
                 interval: { IntervalType: '', IntervalValue: 0 },
                 start: '',
                 end: '',
-            });
-            if (sParsedVasParsedFormula.match(VARIABLE_REGEX)) {
-                showTranslatedToast(Toast.error, t => t('panel-block.formula-invalid.error'), { testId: 'dashboard-panel-editor-toast' });
-                return handleItem('valid', false);
+            }));
+            const formula = scanTransformFormula(pTransformItem, 0, variables);
+            if (!formula || formula.unresolved || pTransformItem.selectedBlockIdxList.some(idx => !pQueryBlockList[idx])) {
+                return finish(false, () => showTranslatedToast(Toast.error, t => t('panel-block.formula-invalid.error'), { testId: 'dashboard-panel-editor-toast' }));
             }
-            sMapValue = sParsedVasParsedFormula;
-            pVariables;
-            pTransformItem.selectedBlockIdxList.map((blockIdx: number, aIdx: number) => {
-                if (pQueryBlockList[blockIdx]) sMapValue = sMapValue.replaceAll(new RegExp(`\\b${TRX_REPLACE_LIST[blockIdx]}\\b`, 'g'), `value(${aIdx})`);
-            });
             const src = TQL.SRC.FAKE('json', `{[${Array.from({ length: pTransformItem.selectedBlockIdxList.length }).fill(1)}]}`);
-            const map = TQL.MAP.MAPVALUE(1, sMapValue);
+            const map = TQL.MAP.MAPVALUE(1, formula.value);
             const sink = TQL.SINK._JSON();
-            const sResult: any = await getTqlChart(`${src}\n${map}\n${sink}`);
+            const sResult: any = await getTqlChart(`${src}\n${map}\n${sink}`).catch(() => undefined);
             if (!sResult?.data?.success || !sResult?.data?.data?.rows?.length) {
-                showFormulaError(sResult);
-                handleItem('valid', false);
-            } else handleItem('valid', true);
-        } else handleItem('valid', false);
+                finish(false, () => showFormulaError(sResult));
+            } else finish(true);
+        } else finish(false);
     };
 
     return (

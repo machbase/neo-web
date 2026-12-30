@@ -116,7 +116,7 @@ describe('the base min/max reader runs on whichever transport it was built with'
     test('the public view builds it over its own unauthenticated transport', async () => {
         // Importing the module is the assertion: it must resolve against this tree's api repository.
         const sPublic = await import('./dashboardBaseMinMax');
-        const sEditor = await import('@/utils/dashboardBaseMinMax');
+        const sEditor = await import('@/dashboardRuntime/dashboardBaseMinMax');
         expect(typeof sPublic.fetchBlockBaseMinMax).toBe('function');
         expect(sPublic.fetchBlockBaseMinMax).not.toBe(sEditor.fetchBlockBaseMinMax);
     });

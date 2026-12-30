@@ -1,20 +1,18 @@
+import { browserBoardRoute } from '@/utils/boardRoute';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { reLogin } from '@/api/repository/login';
 import { isImage } from '@/utils';
 import { parseArrayJsonLosslessly } from '@/utils/arrayValue';
 import { RASTER_IMAGE_EXTENSIONS } from '@/utils/fileName';
-import { getRequestSession } from './requestSession';
+import { getRequestSession, storeLoginTokens } from './requestSession';
 
 declare module 'axios' {
-    interface AxiosRequestConfig<D = any> {
+    interface AxiosRequestConfig {
+        loginSession?: number;
         /** Pure file/owner guard, checked again before authentication replay. */
         canRetryFileRequest?: () => boolean;
     }
 }
-
-const assertCurrentSession = (session: number) => {
-    if (session !== getRequestSession()) throw new axios.CanceledError('Login session changed.');
-};
 
 // Define custom type for headers
 interface CustomHeaders {
@@ -34,7 +32,8 @@ const request = axios.create({
 request.interceptors.request.use(
     (config: any) => {
         config.loginSession ??= getRequestSession();
-        assertCurrentSession(config.loginSession);
+        if (config.loginSession !== getRequestSession()) throw new axios.CanceledError('Login session changed.');
+        const accessToken = localStorage.getItem('accessToken');
         const sHeaders = config.headers as CustomHeaders;
         const sUrlSplit = config.url?.split('?');
         const sFileOption = sUrlSplit[0].indexOf('/api/files');
@@ -49,7 +48,7 @@ request.interceptors.request.use(
         const lastSegment = pathSegments[pathSegments.length - 1] || '';
         const lastDot = lastSegment.lastIndexOf('.');
         const lastExt = lastDot !== -1 ? lastSegment.slice(lastDot + 1).toLowerCase() : '';
-        const sViewMode = window.location.pathname.includes('/web/ui/view') || window.location.pathname.includes('/web/ui/board');
+        const sViewMode = ['view', 'board'].includes(browserBoardRoute(window.location.pathname).kind);
         // const sDshFetch = config.url.includes('/api/tql/dsh');
         const sDshFetch = config.url.match(/\/api\/tql\/dsh$/gm);
         // const sTazFetch = config.url.includes('/api/tql/taz');
@@ -121,7 +120,6 @@ request.interceptors.request.use(
         }
 
         if (sHeaders && config.url !== `${baseURL}/api/login` && config.url !== `${baseURL}/api/login`) {
-            const accessToken = localStorage.getItem('accessToken');
             if (accessToken) {
                 sHeaders.Authorization = `Bearer ${accessToken}`;
             }
@@ -186,11 +184,8 @@ export const executeReLogin = async (): Promise<any> => {
 
     const promise = reLogin()
         .then((res: any) => {
-            assertCurrentSession(session);
-            if (res?.success) {
-                localStorage.setItem('accessToken', res.accessToken);
-                localStorage.setItem('refreshToken', res.refreshToken);
-            }
+            if (session !== getRequestSession()) throw new axios.CanceledError('Login session changed.');
+            if (res?.success) storeLoginTokens(res);
             return res;
         })
         .finally(() => {
@@ -227,10 +222,8 @@ request.interceptors.response.use(
 
         let sData;
         if (error.response && error.response.status === 401) {
-            const session = error.config.loginSession;
-            const canRetry = () => session === getRequestSession() && (error.config.canRetryFileRequest?.() ?? true);
-            // The server has finished this request. Cancel its authentication
-            // retry on logout without discarding the original completion response.
+            const config = error.config;
+            const canRetry = () => config.loginSession === getRequestSession() && (config.canRetryFileRequest?.() ?? true);
             if (!canRetry()) return error.response;
             if (error.response.config.url !== `/api/relogin`) {
                 let sRefresh: any;

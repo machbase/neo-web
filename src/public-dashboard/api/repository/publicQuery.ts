@@ -1,3 +1,4 @@
+import { resolvePublicRequest } from '@/dashboardRuntime/boardEnv';
 /**
  * The public view's SQL transport.
  *
@@ -11,8 +12,9 @@
  */
 export const executeQuery = async (query: string) => {
     try {
-        const response = await fetch(`/db/query?q=${encodeURIComponent(query)}`, {
-            method: 'GET',
+        const plan = resolvePublicRequest({ target: 'query' });
+        const response = await fetch(`${plan.endpoint}?q=${encodeURIComponent(query)}`, {
+            method: plan.method,
             headers: {
                 Accept: 'application/json',
             },
@@ -20,7 +22,7 @@ export const executeQuery = async (query: string) => {
 
         if (response.ok) {
             const result = await response.json();
-            return result;
+            return { ...result, status: response.status };
         } else {
             // A rejected SQL statement is an HTTP 500 whose *body* carries the engine's reason
             // (`{"success":false,"reason":"MACHCLI-ERR-2056, Column name (MIN_TIME) not found."}`).
@@ -28,7 +30,7 @@ export const executeQuery = async (query: string) => {
             // what to do next — the tag stat reader keys its retry on the reason text.
             const reason = await response
                 .json()
-                .then((body: any) => String(body?.reason ?? '').trim())
+                .then((body: any) => String(body?.reason ?? body?.data?.reason ?? '').trim())
                 .catch(() => '');
             return {
                 data: { reason: reason || `Query failed: ${response.statusText}` },

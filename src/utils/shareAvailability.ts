@@ -1,3 +1,4 @@
+import { resolvePublicRequest } from '@/dashboardRuntime/boardEnv';
 /**
  * Whether links that open without a login — a shared board (`/web/ui/board/...`) and a saved file's
  * `/db/tql/<path>` — work on this server (#1576, until #1559). They call `/db/*`, which takes API tokens
@@ -14,8 +15,9 @@ let sKnown: boolean | undefined;
 
 export const checkShareAvailable = (): Promise<boolean> => {
     if (!sAnswer) {
+        const plan = resolvePublicRequest({ target: 'availability' });
         sAnswer = Promise.resolve()
-            .then(() => fetch('/db/tql', { method: 'POST', body: PROBE_TQL }))
+            .then(() => fetch(plan.endpoint, { method: plan.method, body: PROBE_TQL }))
             .then((aRes) => aRes.status === 200)
             .catch(() => false)
             .then((aAvailable) => (sKnown = aAvailable));

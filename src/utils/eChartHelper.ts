@@ -1,6 +1,6 @@
-import { generateUUID } from '@/utils';
+import { generateUUID } from '@/utils/generateUUID';
 import { ChartTheme, ChartType, E_CUSTOM_CHART_TYPE, CustomChartType } from '@/type/eChart';
-import { ChartTypeList } from './constants';
+import { ChartTypeList } from './dashboardTypes/panelSpecs';
 import { getDefaultColor } from './helpers/tags';
 import { DEFAULT_FILTER_OPERATOR } from '@/utils/dashboardFilterOperators';
 import { NEWEST_VERSION } from './version/constants';
@@ -32,20 +32,7 @@ export const chartTypeConverter = (aType: string): string => {
     return sResult.value;
 };
 
-// Chart types that depend on an installed package to be available.
-const CHART_TYPE_PKG_REQUIREMENTS: Record<string, string> = {
-    video: 'neo-pkg-blackbox',
-};
-
-// Return the ChartTypeList keys that should be shown, filtering out
-// chart types whose required package is not present in installedPkgs.
-export const getAvailableChartTypeKeys = (installedPkgs: Set<string>): string[] => {
-    return ChartTypeList.filter((aType) => {
-        const sRequiredPkg = CHART_TYPE_PKG_REQUIREMENTS[aType.value];
-        if (!sRequiredPkg) return true;
-        return installedPkgs.has(sRequiredPkg);
-    }).map((aType) => aType.key);
-};
+export const getAvailableChartTypeKeys = () => ChartTypeList.map(type => type.key);
 const CustomChartTypeList = Object.values(E_CUSTOM_CHART_TYPE);
 // Check if it is a chart that uses a custom type.
 export const CheckCustomChartType = (aType: ChartType): boolean => {
@@ -105,24 +92,6 @@ export const DefaultYAxisOption = {
     //         color: '#fff'
     //     }
     // }
-};
-
-export const DeafultVideoOption = {
-    source: {
-        table: '' as string,
-        camera: '' as string,
-        serverIp: '' as string,
-        serverPort: 0 as number,
-        serverAlias: '' as string,
-        liveModeOnStart: false as boolean,
-        enableSync: false as boolean,
-    },
-    event: {},
-    dependent: {
-        panels: [],
-        color: '#009CE0' as string,
-    },
-    childBoard: '' as string,
 };
 
 export const DefaultGeomapOpntion = {
@@ -283,18 +252,6 @@ export const DefaultChartOption = {
     // A new panel is in the current format. Without a version the editor reads it as a panel saved
     // before 1.0.1 and migrates its default free-text units, so a new Liquid fill showed "50 %" (#1565).
     version: NEWEST_VERSION.DSH as string,
-};
-
-// Blackbox panel option - independent from chart system
-export const DefaultBlackboxOption = {
-    id: undefined as string | undefined,
-    title: 'Blackbox Panel' as string,
-    type: 'Blackbox' as string,
-    theme: 'dark' as ChartTheme,
-    x: 0 as number,
-    y: 0 as number,
-    w: 6 as number,
-    h: 6 as number,
 };
 
 export const DefaultVariableTableOption = {
@@ -471,8 +428,6 @@ export const getDefaultSeriesOption = (aChartType: ChartType) => {
             return DefaultTextchartOpntion;
         case 'geomap':
             return DefaultGeomapOpntion;
-        case 'video':
-            return DeafultVideoOption;
         default:
             return DefaultLineChartOption;
     }
@@ -485,103 +440,4 @@ export const CheckPlgChart = (aChartType: ChartType) => {
         default:
             return null;
     }
-};
-
-export const StructureOfLineSeriesOption = {
-    areaStyle: null as any,
-    smooth: false as boolean,
-    step: false as boolean | string,
-    stack: null as null | string,
-    connectNulls: true as boolean,
-    fillOpacity: 0.3 as number,
-    // use lineStyle for markline option
-    lineStyle: null as null | object,
-    // if you markline option required visualMap option
-    markLine: {
-        symbol: ['none', 'none'],
-        label: {
-            show: false as boolean,
-        },
-        data: [] as any[],
-    },
-};
-
-export const StructureOfBarSeriesOption = {
-    coordinateSystem: 'cartesian2d' as string,
-    large: false as boolean,
-    stack: false as boolean,
-};
-
-export const StructureOfBarPolarOption = {
-    polar: {
-        radius: [30, '80%'],
-    },
-    angleAxis: {
-        max: 4,
-        startAngle: 90,
-    },
-    radiusAxis: {
-        type: 'time',
-        // data: [] as any[],
-    },
-};
-
-export const StructureOfScatterSeriesOption = {
-    large: false as boolean,
-    symbolSize: 4 as number,
-};
-
-export const StructureOfPieSeriesOption = {
-    datasetIndex: 0 as number,
-    roseType: false as boolean | string,
-    radius: [0, '70%'] as (number | string)[],
-    emphasis: {
-        itemStyle: {
-            shadowBlur: 10,
-            shadowOffsetX: 0,
-            shadowColor: 'rgba(0, 0, 0, 0.5)',
-        },
-    },
-};
-
-export const StructureOfGaugeSeriesOption = {
-    min: 0,
-    max: 100,
-    progress: {
-        show: true,
-    },
-    axisTick: {
-        show: false,
-    },
-    axisLabel: {
-        // only number
-        distance: 25,
-        color: '#999',
-        fontSize: 16,
-    },
-    splitLine: {
-        length: 10,
-        distance: -10,
-        lineStyle: {
-            width: 2,
-            color: '#fff',
-        },
-    },
-    anchor: {
-        show: true,
-        showAbove: true,
-        size: 25,
-        itemStyle: {
-            borderWidth: 10,
-        },
-    },
-    detail: {
-        fontSize: 22,
-        valueAnimation: false,
-        formatter: '{value}',
-        offsetCenter: [0, '30%'],
-    },
-    itemStyle: {
-        color: '#5470C6',
-    },
 };

@@ -10,12 +10,12 @@
 // WHY IT IS PICKY. The fake does not just hand back entries — it insists the
 // script drive the modules the way the real runtime does:
 //
-//   .zip           new zip.Zip(path).getEntries()
+//   .zip           zip.unzipSync(fs.readFileSync(path, "buffer"))
 //   .tar           tar.untarSync(fs.readFileSync(path, "buffer"))
 //   .tar.gz/.tgz   tar.untarSync(zlib.gunzipSync(fs.readFileSync(path, "buffer")))
 //
 // Reading a `.tar.gz` without gunzipping first throws here ("still gzipped"),
-// opening a tar with `zip.Zip` throws, and gunzipping a plain tar throws. So a
+// opening a tar with `zip.unzipSync` throws, and gunzipping a plain tar throws. So a
 // green test means the pipeline is actually right, not merely that some entries
 // came back.
 //
@@ -40,6 +40,8 @@ export interface FakeEntry {
 }
 
 export interface FakeArchive {
+    /** A real central directory for mode checks, independent of the decoded entries. */
+    zipBytes?: Buffer;
     /** Defaults to the format implied by the file name the archive is keyed under. */
     format?: ArchiveFormat;
     entries?: FakeEntry[];
@@ -156,7 +158,7 @@ interface ArchiveBytes {
 
 export interface ArchiveRuntimeFake {
     /** `require('archive/zip')` */
-    zipModule: { Zip: new (path: string) => { getEntries: () => FakeEntry[] } };
+    zipModule: { Zip: new (path: string) => { getEntries: () => FakeEntry[] }; unzipSync: (bytes: unknown) => FakeEntry[] };
     /** `require('archive/tar')` */
     tarModule: { untarSync: (bytes: unknown) => FakeEntry[] };
     /** `require('zlib')` */
@@ -213,7 +215,7 @@ export const createArchiveRuntimeFake = (archives: Record<string, FakeArchive>):
     };
 
     return {
-        zipModule: { Zip },
+        zipModule: { Zip, unzipSync: value => new Zip(asBytes(value).__archive).getEntries() },
         tarModule: {
             untarSync: (value: unknown) => {
                 const bytes = asBytes(value);
@@ -235,7 +237,8 @@ export const createArchiveRuntimeFake = (archives: Record<string, FakeArchive>):
             const fileName = baseName(path);
             const format = formatOfArchive(fileName);
             if (!archives[fileName]) throw new Error(`ENOENT: ${path}`);
-            return { __archive: fileName, gzipped: format === 'tar.gz' || format === 'tgz' };
+            const bytes = { __archive: fileName, gzipped: format === 'tar.gz' || format === 'tgz' };
+            return archives[fileName].zipBytes ? Object.assign(Buffer.from(archives[fileName].zipBytes!), bytes) : bytes;
         },
         has: (fileName: string) => !!archives[fileName],
         readCounts,

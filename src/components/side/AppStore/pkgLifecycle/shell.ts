@@ -8,7 +8,7 @@
 // the exit code from `process.exec` and prints it as the last row. No such row means the
 // command never got to run, and that is a failure too.
 
-import { getTqlChart } from '@/api/repository/machiot';
+import { requestPackageTql } from '@/extensions/packageSession';
 import { getFileResponseBody } from '@/utils/fileRequestResult';
 import type { StepResult } from './types';
 
@@ -34,10 +34,24 @@ export const shellQuote = (value: string): string => `'${value.replace(/'/g, `'"
  * splits them again — so one typed by the user (a release tag) stays one argument.
  * `reason` is the command's own last line, which is where they say what went wrong.
  */
-export async function runShell(...argv: string[]): Promise<StepResult> {
+type JobRunner = { command: string; session?: string };
+export async function runShell(...args: string[] | [JobRunner]): Promise<StepResult> {
+    if (typeof args[0] !== 'string') {
+        const { command, session } = args[0];
+        const tql = `FAKE(once(1))\nSHELL(\`${command}\`)\nJSON(rowsFlatten(true))`;
+        try {
+            const res = await requestPackageTql(tql, undefined, session);
+            const data = res?.data;
+            if (data?.success) return { ok: true, log: (data.data?.rows ?? []).join('\n') };
+            return { ok: false, log: '', reason: data?.reason ?? 'shell command failed' };
+        } catch (error) {
+            return { ok: false, log: String(error), reason: String(error) };
+        }
+    }
+    const argv = args;
     const code = `var c=process.exec.apply(process,${JSON.stringify(argv)});console.println('');console.println(${JSON.stringify(EXIT_ROW)}+(c instanceof Error?c.message:c))`;
     try {
-        const res: any = await getTqlChart(TQL, 'pkg', undefined, { code: shellQuote(code) });
+        const res: any = await requestPackageTql(TQL, { code: shellQuote(code) });
         const data = res?.data;
 
         if (data && typeof data === 'object' && data.success) {

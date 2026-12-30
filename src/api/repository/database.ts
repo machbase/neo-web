@@ -1,3 +1,5 @@
+import { checkRollupSession, createVersionProbe } from '@/dashboardRuntime/boardStartup';
+import { getRequestSession } from '../core/requestSession';
 import { SQL_BASE_LIMIT } from '@/utils/sqlFormatter';
 import request from '../core';
 import { tqlString } from '@/utils/queryText';
@@ -62,15 +64,15 @@ const requestQuery = (query: string, preserveArrayNumbers = false): Promise<any>
         url: `/api/query?q=` + encodeURIComponent(query),
         ...(preserveArrayNumbers ? { preserveArrayNumbers: true } : {}),
     } as any);
-
 export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
     const sData = await requestQuery(query, preserveArrayNumbers);
     // a refusal is the server's own answer; a failed request, or a page put up by something in front of the server, has none
     const sIsAnswer = typeof (sData?.success ?? sData?.data?.success) === 'boolean';
     return {
-        svrState: sData?.success ?? false,
+        ...(sData?.status != null ? { status: sData.status } : {}),
+        svrState: sData?.success === true && !(sData?.status >= 400),
         svrData: sData?.data,
-        svrReason: sData?.data?.reason ?? sData?.reason ?? sData?.toString(),
+        svrReason: getReasonText(sData),
         ...(sIsAnswer ? {} : { svrUnanswered: true }),
     };
 };
@@ -78,7 +80,7 @@ export const fetchQuery = async (query: string, preserveArrayNumbers = false) =>
 /** An empty error message lets the view supply a localized explanation. */
 export const fetchQueryRows = async (query: string): Promise<unknown[][]> => {
     const response = await requestQuery(query);
-    if (!response?.success) throw new Error(queryFailureMessage(response));
+    if (response?.success !== true || response?.status >= 400) throw new Error(queryFailureMessage(response));
     return response.data?.rows ?? [];
 };
 
@@ -126,3 +128,18 @@ export const fetchTqlQuery = async (aSql: string, aPage: number, aTake: number |
 
     return { svrState: sData?.data?.success ?? false, svrData: sData?.data?.data, svrReason: getReasonText(sData) };
 };
+
+const probeRollupVersion = createVersionProbe(() => fetchQuery('SELECT count(DATABASE_ID) FROM V$ROLLUP'), getRequestSession);
+
+export async function fetchRollupVersion() {
+    const session = getRequestSession();
+    const version = await probeRollupVersion();
+    checkRollupSession(session, getRequestSession());
+    // Home calls this again after logout has cleared DB Explorer's compatibility hint.
+    try {
+        localStorage.setItem('V$ROLLUP_VER', version);
+    } catch {
+        // Dashboard queries still have the proven version when storage is unavailable.
+    }
+    return version;
+}

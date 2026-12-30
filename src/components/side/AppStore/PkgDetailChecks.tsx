@@ -92,7 +92,7 @@ export const PkgDetailActions = ({
     const isAdmin = isCurUserEqualAdmin();
     // (as on the card: not while a command works on it, nor before its result is on the page)
     const isBusy = !!useRecoilValue(gPkgBusy)[app.name];
-    const { mode, options, version, isCurrent, plan, installed } = usePkgDetail(app, picked);
+    const { mode, options, version, isCurrent, plan, installed, state } = usePkgDetail(app, picked);
     const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
     const open = (request: PlanRequest) => setDialog({ request, key: Date.now() });
 
@@ -106,7 +106,7 @@ export const PkgDetailActions = ({
                     </Dropdown.Menu>
                 </Dropdown.Root>
             )}
-            {isAdmin &&
+            {isAdmin && !state.packages[app.name]?.pendingJob &&
                 (isCurrent ? (
                     <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => open({ kind: 'uninstall', name: app.name })}>
                         {t('app-card.uninstall.label')}
@@ -208,7 +208,7 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
             {showStatus && (
                 <div className={`pkg-detail-checks-status pkg-detail-checks-status--${status.level}`} data-testid="package-checks-status">
                     <span>{words.title}</span>
-                    {isAdmin && fix && fixLabel && (
+                    {isAdmin && !state.packages[app.name]?.pendingJob && fix && fixLabel && (
                         <Button variant="primary" size="sm" disabled={isBusy} onClick={() => open(fix)}>
                             {fixLabel}
                         </Button>

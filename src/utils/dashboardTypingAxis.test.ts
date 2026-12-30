@@ -1,6 +1,5 @@
 import { DashboardChartOptionParser } from './DashboardChartOptionParser';
-import { DashboardQueryParser } from './DashboardQueryParser';
-import { DashboardQueryParser as PublicDashboardQueryParser } from '../public-dashboard/utils/DashboardQueryParser';
+import { parseDashboardSeries } from './DashboardQueryParser';
 import { DefaultCommonOption, DefaultXAxisOption, DefaultYAxisOption, getDefaultSeriesOption } from './eChartHelper';
 import { isNumericBaseTimeBlock } from './timeFieldColumns';
 
@@ -48,10 +47,18 @@ const buildPanel = (aBlock: any, aType = 'Line') => ({
 
 const TIME = { interval: { IntervalType: 'sec', IntervalValue: 10 }, start: 1700000000000, end: 1700003600000 };
 
-const parseQueries = (aParser: any, aBlock: any, aChartType = 'line', aXAxis: any = [clone(DefaultXAxisOption)]) => {
-    const [sQueryList]: any = aParser(aChartType, 'TIME_VALUE', [aBlock], [], [], aXAxis, TIME);
-    return sQueryList;
-};
+const queryFor = (block: any, chart = 'line', axis = [clone(DefaultXAxisOption)]) =>
+    parseDashboardSeries(chart, 'TIME_VALUE', [block], [], [], axis, TIME).slots[0].query.query;
+
+function atSurface(surface: string, query: () => string) {
+    const previous = window.location.href;
+    try {
+        window.history.replaceState(null, '', surface === 'public' ? '/web/ui/board/A.dsh' : '/web/ui/');
+        return query();
+    } finally {
+        window.history.replaceState(null, '', previous);
+    }
+}
 
 describe('a typed block is on a time axis, not the base column of the table it was typed from', () => {
     test('isNumericBaseTimeBlock ignores the leftover distance columns, in both block shapes', () => {
@@ -79,35 +86,30 @@ describe('a typed block is on a time axis, not the base column of the table it w
 describe('a typed query asks the JSON sink for milliseconds', () => {
     // The chart plots the first column as ms. Selecting mode divides it down in SQL; a typed query
     // hands its DATETIME column over untouched, and the sink defaults to nanoseconds.
-    test.each([
-        ['canonical', DashboardQueryParser],
-        ['public-dashboard mirror', PublicDashboardQueryParser],
-    ])('%s', (_aName: string, aParser: any) => {
-        const sQueries = parseQueries(aParser, typingBlockLeftOnDistanceTable());
-        expect(sQueries[0].query).toBe(`SQL("${TYPED_SQL}")\nJSON(timeformat('ms'))`);
+    test.each(['editor', 'public'])('%s', surface => {
+        const query = atSurface(surface, () => queryFor(typingBlockLeftOnDistanceTable()));
+        expect(query).toBe(`SQL("${TYPED_SQL}")\nJSON(timeformat('ms'))`);
     });
 
     test('a selecting-mode query is unchanged — its time column is already a number', () => {
-        const sQueries = parseQueries(DashboardQueryParser, selectingBlockOnDistanceTable());
-        expect(sQueries[0].query).toContain('JSON()');
-        expect(sQueries[0].query).not.toContain('timeformat');
+        const query = queryFor(selectingBlockOnDistanceTable());
+        expect(query).toContain('JSON()');
+        expect(query).not.toContain('timeformat');
     });
 });
 
 describe('adv scatter rewraps a typed block without corrupting the pipeline', () => {
     const sXAxis = [{ ...clone(DefaultXAxisOption), useBlockList: [0] }];
 
-    test.each([
-        ['canonical', DashboardQueryParser],
-        ['public-dashboard mirror', PublicDashboardQueryParser],
-    ])('%s', (_aName: string, aParser: any) => {
-        const sQueries = parseQueries(aParser, typingBlockLeftOnDistanceTable(), 'advScatter', sXAxis);
+    test.each(['editor', 'public'])('%s', surface => {
+        const query = atSurface(surface, () => queryFor(typingBlockLeftOnDistanceTable(), 'advScatter', sXAxis));
+        expect(query).toContain(surface === 'public' ? '/db/tql' : '/web/api/tql');
         // A typed block has no `tql` at all; the emptiness check used to read `undefined !== ''`
         // and splice the literal string "undefined" between the SQL and the script.
-        expect(sQueries[0].query).not.toContain('\nundefined');
-        expect(sQueries[0].query).toContain("JSON(timeformat('ms'))");
+        expect(query).not.toContain('\nundefined');
+        expect(query).toContain("JSON(timeformat('ms'))");
         // the x-axis rows are joined to the series rows by their first column, so the fetch the
         // injected script makes has to be on the same scale
-        expect(sQueries[0].query).toContain("JSON(timeformat('ms'), cache(");
+        expect(query).toContain("JSON(timeformat('ms'), cache(");
     });
 });

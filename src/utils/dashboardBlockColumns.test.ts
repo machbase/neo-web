@@ -1,8 +1,18 @@
 import { convertDashboardMinMaxRows, repairDashboardBlockForTableColumns } from './dashboardBlockColumns';
+import { isNumericBaseTimeBlock } from './timeFieldColumns';
 
 const BASETIME_FLAG = 0x01000000;
 
 describe('dashboard block column helpers', () => {
+    test('the selected live column wins over a saved distance type, except for typed SQL', () => {
+        const block = { timeType: 20, timeBaseTime: true, tableInfo: [['OD', 20, 0, 1, BASETIME_FLAG], ['TIME', 6]] };
+        expect(isNumericBaseTimeBlock({ ...block, time: 'time' })).toBe(false);
+        expect(isNumericBaseTimeBlock({ ...block, time: 'OD', timeType: 6 })).toBe(true);
+        expect(isNumericBaseTimeBlock({ ...block, time: 'missing' })).toBe(true);
+        expect(isNumericBaseTimeBlock({ ...block, time: 'OD', customFullTyping: { use: true } })).toBe(false);
+        expect(isNumericBaseTimeBlock({ ...block, time: 'OD', useFullTyping: true })).toBe(false);
+    });
+
     test('repairs stale tag columns when an edited block changes to a view table', () => {
         const repaired = repairDashboardBlockForTableColumns(
             {
@@ -301,4 +311,14 @@ describe('v8.7 transaction blocks', () => {
 
         expect(repaired.useCustom).toBe(true);
     });
+});
+
+test('an empty or partial extent cannot turn into a real zero on either axis', () => {
+    for (const timeType of [6, 20]) {
+        const block = { timeType, timeBaseTime: true };
+        for (const rows of [[], [[null, null]], [[0, null]], [[null, 1]]]) {
+            expect(convertDashboardMinMaxRows(rows, block)).toBeUndefined();
+        }
+        expect(convertDashboardMinMaxRows([[0, 0]], block)).toEqual({ min: 0, max: 0 });
+    }
 });

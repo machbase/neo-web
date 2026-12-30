@@ -1,7 +1,13 @@
 import i18n from '@/i18n';
 import { getLanguage } from '@/i18n/languages';
 import { nameSql } from '../import/newTable';
-import { pathOf, type CatalogAxis, type CatalogBin, type CatalogRange, type CatalogSchema, type CatalogTable, type CatalogTag } from '@/api/repository/catalog';
+import { pathOf, type CatalogAxis, type CatalogBin, type CatalogRange, type CatalogSchema, type CatalogStats, type CatalogTable, type CatalogTag } from '@/api/repository/catalog';
+
+export interface TagStats extends CatalogStats {
+    tag: string;
+    /** The average against the range of the same length just before; absent when that one is empty. */
+    change?: number;
+}
 
 // The data explorer's arithmetic (#1610): periods, intervals, breaks in a series, and the words for them
 // in the language shown now: what draws them uses `useTranslation`, so that they change with it.

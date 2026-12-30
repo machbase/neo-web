@@ -2,10 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { LuSave } from 'react-icons/lu';
 import { Button, Screen } from '@/design-system/components';
-import { readStats, type CatalogRange, type CatalogStats } from '@/api/repository/catalog';
+import { readStats, type CatalogRange } from '@/api/repository/catalog';
 import { isCurUserEqualAdmin } from '@/utils';
 import { formatChange } from './analysisWorksheet';
-import { formatCount, formatRange, formatRangeLength, formatValue } from './catalogModel';
+import { formatCount, formatRange, formatRangeLength, formatValue, type TagStats } from './catalogModel';
+export type { TagStats } from './catalogModel';
 import { SaveAnalysisModal } from './SaveAnalysisModal';
 import { TAG_COLORS } from './seriesOption';
 import { TagName } from './TagName';
@@ -14,12 +15,6 @@ import type { TableData } from './useTableData';
 import { useRead } from './useRead';
 import { ReadFirst } from './ReadFirst';
 import styles from './Catalog.module.scss';
-
-export interface TagStats extends CatalogStats {
-    tag: string;
-    /** The average against the range of the same length just before; absent when that one is empty. */
-    change?: number;
-}
 
 /** What the part picked on the chart holds (#1610), and the button that keeps it as a worksheet. */
 export const RangeStats = ({ data, value, range }: { data: TableData; value: string; range: CatalogRange }) => {

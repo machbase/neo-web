@@ -1,4 +1,4 @@
-import { CurrentDatabase, DatabaseEntry, getCurrentDatabase, normalizeDatabaseId, setCurrentDatabase, setDatabases } from '@/utils/currentDatabaseState';
+import { CurrentDatabase, DatabaseEntry, LEGACY_DATABASE, getCurrentDatabase, normalizeDatabaseId, resetCurrentDatabase, setCurrentDatabase, setDatabases } from '@/utils/currentDatabaseState';
 
 /**
  * Resolving which logical database a session is talking to — the logic, over a given transport.
@@ -7,7 +7,7 @@ import { CurrentDatabase, DatabaseEntry, getCurrentDatabase, normalizeDatabaseId
  * tempting — the `V$ROLLUP_VER` probe in `src/view/Home/Home.tsx` does exactly that — but it is
  * bypassable: `/view/*` renders DashboardView without ever mounting Home. Resolving on first use
  * means there is no boot site to forget, and no window in which one caller races another's
- * in-flight probe: everybody awaits the same promise.
+ * in-flight probe: callers in the same session await the same promise.
  *
  * The transport is a parameter because the two trees do not share one. The editor sends a bearer
  * token to `/web/api/query`; the public dashboard is unauthenticated and goes to `/db/query`.
@@ -17,13 +17,12 @@ import { CurrentDatabase, DatabaseEntry, getCurrentDatabase, normalizeDatabaseId
  * `DATABASE_ID = -1` returns nothing, and `getRollupTableList` falls back to a join that yields a
  * NULL `root_table`. `src/utils/dashboardBaseMinMax.ts` splits its fetchers for the same reason.
  *
- * Servers older than v8.7 have no `V$DATABASES` at all, so the query fails and the legacy answer
- * stands. That fallback is the entire version gate — nothing downstream has
- * to branch on a server version or cache one in localStorage.
+ * Only Neo's missing-table response proves that V$DATABASES is unavailable.
+ * Keep the last catalogue on a transient failure and let the next caller retry.
  */
 
 /** The shape both trees' query helpers already return, narrowed to what the resolver reads. */
-export type CurrentDatabaseQuery = (aSql: string) => Promise<{ svrState?: boolean; svrData?: { rows?: any[][] } } | undefined>;
+export type CurrentDatabaseQuery = (aSql: string) => Promise<{ svrState?: boolean; svrReason?: unknown; status?: number; svrData?: { rows?: any[][] } } | undefined>;
 
 /**
  * Every database the server knows, with the two attributes the tree needs about databases it is
@@ -76,100 +75,84 @@ const RESOLVE_SQL = 'select DATABASE_ID, NAME, KIND, ACCESS_MODE, IS_DEFAULT, CA
  * there is only ever one of these trees on a page, and render-time consumers import the state
  * module directly.
  */
-export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery) => {
-    let sPending: Promise<CurrentDatabase> | null = null;
-    let sProbeTurn = 0;
-    let sAppliedTurn = 0;
+export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getSession?: () => unknown) => {
+    let session: unknown;
+    let hasSession = false;
+    let pending: Promise<CurrentDatabase> | undefined;
+    let sequence = 0;
 
-    const resolve = async (aRequireRows = false): Promise<CurrentDatabase> => {
-        const sTurn = ++sProbeTurn;
-        try {
-            const sList = await aQuery(RESOLVE_SQL);
-            const sRows: any[][] = sList?.svrState ? sList.svrData?.rows ?? [] : [];
-            if (aRequireRows && !sRows.length) throw new Error('missing database rows');
-            // Ignore an older response that resolved after a newer probe already updated the catalogue.
-            if (sRows.length && sTurn >= sAppliedTurn) {
-                sAppliedTurn = sTurn;
-                const sEntries: DatabaseEntry[] = sRows.map((aRow) => ({
-                    id: normalizeDatabaseId(aRow[0]),
-                    name: String(aRow[1] ?? ''),
-                    kind: String(aRow[2] ?? ''),
-                    accessMode: String(aRow[3] ?? ''),
-                    isDefault: Number(aRow[4]) === 1,
-                    canUse: Number(aRow[5]) === 1,
-                }));
-                setDatabases(sEntries);
-
-                // `IS_DEFAULT` alone, because this transport has no way to be anywhere else.
-                // `CURRENT_DATABASE()` used to be asked alongside — it describes the session while
-                // `IS_DEFAULT` describes the instance — but measured against a v8.7 server the two
-                // agree, and there is no mechanism to make them diverge here: `M$SYS_USERS` carries
-                // no per-user default (USER_ID, NAME, PWD_POLICY_LEVEL, VALID_BEFORE) and only TQL's
-                // `use()` moves a session, which this plain `/query` transport never sends.
-                const sMatch = sEntries.find((aDb) => aDb.isDefault);
-                if (sMatch) setCurrentDatabase({ id: sMatch.id, name: sMatch.name });
+    const probe = async (issued: number, started: unknown, requireRows = false): Promise<CurrentDatabase> => {
+        const result = await aQuery(RESOLVE_SQL);
+        if (issued !== sequence || started !== getSession?.()) throw new Error('Superseded database probe');
+        const reason = String(result?.svrReason ?? '');
+        if (!result?.svrState || (result.status ?? 0) >= 400) {
+            // Neo returns SQL errors as HTTP 500 too. An unrelated 500 is not evidence.
+            if (requireRows || !/^(?:MACHCLI-)?ERR-2025,? Table V\$DATABASES does not exist\.?$/i.test(reason.trim())) {
+                throw new Error(reason || 'V$DATABASES query failed');
             }
-        } catch {
-            // Pre-v8.7 server, or the query endpoint is unreachable. Either way the legacy answer
-            // is the best available one, and it is what the rest of the app already assumed.
-            //
-            // Rethrown so `ensureCurrentDatabase` can drop the memo: the answer is cached for
-            // the life of the page, and a transient blip would otherwise persist. That matters
-            // more than it used to, because `isDatabaseWritable` now reads an unresolved
-            // catalogue as "not writable" — a single failed request would grey out DROP, rollup
-            // and metadata editing across the explorer with nothing on screen to explain it.
-            throw new Error('current database probe failed');
+            setDatabases([]);
+            setCurrentDatabase(LEGACY_DATABASE);
+            return LEGACY_DATABASE;
         }
-        return getCurrentDatabase();
+        const entries: DatabaseEntry[] = (result.svrData?.rows ?? []).map(row => ({
+            id: normalizeDatabaseId(row[0]),
+            name: String(row[1] ?? '').trim(),
+            kind: String(row[2] ?? ''),
+            accessMode: String(row[3] ?? ''),
+            isDefault: Number(row[4]) === 1,
+            canUse: Number(row[5]) === 1,
+        }));
+        const defaults = entries.filter(entry => entry.isDefault);
+        const db = defaults[0];
+        if (defaults.length !== 1 || !db.name || !/^[1-9]\d*$/.test(db.id) || db.kind !== 'ACTIVE') {
+            throw new Error('V$DATABASES returned no valid default database');
+        }
+        const current = { id: db.id, name: db.name };
+        setDatabases(entries);
+        setCurrentDatabase(current);
+        return current;
     };
 
-    // Only the caller verifying a write needs a rejection. Concurrent explorer reads
-    // share the probe but still receive their usual fallback on failure.
-    const refresh = (aRequireRows: boolean): Promise<CurrentDatabase> => {
-        const sProbe = resolve(aRequireRows);
-        const sNext = sProbe.catch(() => {
-            if (sPending === sNext) sPending = null;
-            return getCurrentDatabase();
+    const start = (refresh = false, requireRows = false) => {
+        const started = getSession?.();
+        if (!hasSession) {
+            session = started;
+            hasSession = true;
+        } else if (started !== session) {
+            session = started;
+            pending = undefined;
+            resetCurrentDatabase();
+        }
+        if (!refresh && pending) return pending;
+        const issued = ++sequence;
+        pending = probe(issued, started, requireRows).catch(error => {
+            // Follow a newer refresh only within the login that started this read.
+            if (sequence !== issued && pending && started === session && started === getSession?.()) return pending;
+            if (sequence === issued) pending = undefined;
+            throw error;
         });
-        sPending = sNext;
-        return aRequireRows ? sProbe : sNext;
+        return pending;
     };
-
+    // Catalogue readers can continue to display the last known value. SQL
+    // generation requiring proof must use the rejecting variant instead.
+    const readCatalogue = (refresh = false) => {
+        const request = start(refresh);
+        // start clears the previous login's state before issuing a new probe.
+        // A late failure must never read the next login's catalogue.
+        const fallback = getCurrentDatabase();
+        return request.catch(() => fallback);
+    };
     return {
-        /**
-         * Await this before assembling SQL that mentions a database id or name, and before any
-         * synchronous read of the catalogue — `isMountedTableName`, `isDatabaseWritable` — that
-         * would otherwise answer from an empty list.
-         */
-        ensureCurrentDatabase: (): Promise<CurrentDatabase> => {
-            if (!sPending) {
-                sPending = resolve().catch(() => {
-                    // Let the next caller try again rather than caching the failure, and hand
-                    // this one the legacy answer so nothing downstream has to handle a rejection.
-                    sPending = null;
-                    return getCurrentDatabase();
-                });
-            }
-            return sPending;
+        requireCurrentDatabase: () => start(),
+        ensureCurrentDatabase: () => readCatalogue(),
+        refreshDatabases: () => readCatalogue(true),
+        /** A newer catalogue refresh may supply fresh rows, but never a legacy fallback. */
+        verifyDatabases: async () => {
+            const started = getSession?.();
+            const current = await start(true, true).catch(() => undefined);
+            if (!current || current.id === LEGACY_DATABASE.id || started !== getSession?.()) throw new Error('current database probe failed');
+            return current;
         },
-        /**
-         * Ask the server again, for the callers that must not read a page-old catalogue — the SQL
-         * editor's database chip re-reads on every open, so a database another session created,
-         * dropped, mounted or unmounted shows up without a refresh.
-         *
-         * A failure here keeps the catalogue that is already loaded. Emptying it would be far worse
-         * than a stale list: `sDatabases` is global, `isDatabaseWritable` reads an empty list as
-         * "not writable", and DROP, rollup editing and metadata editing would grey out across the
-         * whole explorer with nothing on screen to explain it. The memo is dropped instead, so the
-         * next `ensureCurrentDatabase()` retries.
-         */
-        refreshDatabases: () => refresh(false),
-        /** A cached answer cannot authorize clearing a table. */
-        verifyDatabases: () => refresh(true),
-        /** Test seam. Not used by application code. */
-        reset: () => {
-            sPending = null;
-            sAppliedTurn = 0;
-        },
+        reset: () => { sequence++; pending = undefined; },
     };
 };

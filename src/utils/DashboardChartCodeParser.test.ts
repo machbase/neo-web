@@ -34,7 +34,7 @@ const makeNameValue = (value: number | null) => ({
  *
  * Returns the captured chartOption plus helpers to flush microtasks.
  */
-const runGeneratedCode = async (generated: string, fetchImpl: jest.Mock, opts?: { seriesLen?: number }) => {
+const runGeneratedCode = async (generated: string, fetchImpl: jest.Mock, opts?: { seriesLen?: number; failAt?: string }) => {
     const seriesLen = opts?.seriesLen ?? 2;
     const chartOption: any = {
         series: Array.from({ length: seriesLen }, () => ({ data: [], name: '', label: { formatter: null }, detail: { formatter: null } })),
@@ -42,6 +42,8 @@ const runGeneratedCode = async (generated: string, fetchImpl: jest.Mock, opts?: 
     };
     const chart = {
         setOption: jest.fn((next: any) => {
+            if (opts?.failAt === 'value' && next?.series?.some((item: any) => item.data?.length)) throw new Error('value');
+            if (opts?.failAt === 'threshold' && next?.graphic?.[0]?.id === 'threshold-line-0') throw new Error('threshold');
             if (next?.series) chartOption.series = next.series;
             if (Object.prototype.hasOwnProperty.call(next ?? {}, 'graphic')) chartOption.graphic = next.graphic;
         }),
@@ -68,7 +70,6 @@ const runGeneratedCode = async (generated: string, fetchImpl: jest.Mock, opts?: 
 
     // Drain microtasks: fetch().then().then() chains require multiple Promise.resolve flushes.
     for (let i = 0; i < 20; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
         await Promise.resolve();
     }
 
@@ -94,6 +95,17 @@ const fetchByAlias = (responses: Record<string, any>, delays: Record<string, num
         }
         return promise;
     });
+
+test('keeps a variable placeholder in live and saved chart queries', () => {
+    const text = '{{period}}';
+    const parsed = makeQuery(text, 0);
+    for (const saved of [false, true]) {
+        const code = DashboardChartCodeParser({}, 'line', [parsed], '1.0.1', saved, 'p', []);
+        const json = code.match(/let sQuery = (.*);/)![1];
+        expect(JSON.parse(json)[0]).toMatchObject({ alias: text, query: parsed.query });
+        expect(json).toContain(text);
+    }
+});
 
 describe('DashboardChartCodeParser — static substring assertions', () => {
     test('preamble declares sEmptyFlags and sEmptyCount', () => {
@@ -146,11 +158,29 @@ describe('DashboardChartCodeParser — static substring assertions', () => {
 
 describe('DashboardChartCodeParser — shared link draws the same chart script (#1566)', () => {
     test('the public board gets the same No-data notice as the editor', () => {
-        const mirror = require('../public-dashboard/utils/DashboardChartCodeParser');
-        const code = mirror.DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []);
-        expect(code).toBe(DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []));
-        expect(code).toContain('sEmptyFlags');
-        expect(code).toContain('No data available');
+        const previous = window.location.href;
+        const script = () => DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []);
+        try {
+            window.history.replaceState(null, '', '/web/ui/');
+            const editor = script();
+            window.history.replaceState(null, '', '/web/ui/board/A.dsh');
+            const code = script();
+            expect(code).toContain('/db/tql');
+            expect(code).toBe(editor.replace('/web/api/tql', '/db/tql'));
+            expect(code).toContain('sEmptyFlags');
+            expect(code).toContain('No data available');
+        } finally {
+            window.history.replaceState(null, '', previous);
+        }
+    });
+
+    test('a saved TQL script draws without the dashboard request owner or credentials', async () => {
+        const code = DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', true, 'panel', [], 7);
+        expect(code).not.toMatch(/data-chart-request|chartSeries|AbortController|Authorization|X-Console-Id/);
+        const request = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => makeSuccess([[1000, 0]]) });
+        const { chartOption } = await runGeneratedCode(code, request, { seriesLen: 1 });
+        expect(request).toHaveBeenCalledWith(window.location.origin + '/db/tql', expect.objectContaining({ method: 'POST' }));
+        expect(chartOption.series[0].data).toEqual([[1000, 0]]);
     });
 
     test('the editor posts to /web/api/tql, a saved script and a shared link to /db/tql', () => {
@@ -287,5 +317,54 @@ describe('DashboardChartCodeParser — runtime sandbox evaluation', () => {
         const { chartOption } = await runGeneratedCode(code, fetchByAlias({ LZ: makeNameValue(0) }), { seriesLen: 1 });
         expect(JSON.stringify(chartOption.graphic ?? '')).not.toContain('No data available');
         expect(chartOption.series[0].data).not.toBe('No-data');
+    });
+});
+
+test('late series data cannot repaint a reused chart or start a stale script', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const chart = { getDom: () => root, getModel: () => ({}), getWidth: () => 600, setOption: jest.fn() };
+    const pending: ((value: { json: () => unknown }) => void)[] = [];
+    const fetchSeries = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+    const draw = (generation: number) => {
+        const code = DashboardChartCodeParser({}, 'line', [makeQuery('value', 0)], '1.0.1', false, 'board-panel', [], generation);
+        new Function('fetch', '_chart', '_chartOption', code)(fetchSeries, chart, { series: [{}], yAxis: [{}] });
+    };
+    const finish = async (index: number, value: number) => {
+        pending[index]({ json: () => makeSuccess([[value, value]]) });
+        await new Promise(resolve => setTimeout(resolve, 0));
+    };
+    try {
+        root.dataset.chartRequest = '1';
+        draw(1);
+        root.dataset.chartRequest = '2';
+        draw(2);
+        await finish(1, 3000);
+        expect(chart.setOption).toHaveBeenCalledWith(expect.objectContaining({ series: [{ data: [[3000, 3000]] }] }));
+        chart.setOption.mockClear();
+        await finish(0, 1000);
+        expect(chart.setOption).not.toHaveBeenCalled();
+        draw(1);
+        expect(fetchSeries).toHaveBeenCalledTimes(2);
+    } finally { root.remove(); }
+});
+
+describe.each(['line', 'pie', 'gauge'])('%s preserves a query error until the next value paints', type => {
+    const line = type === 'line';
+    const code = DashboardChartCodeParser({ unit: '', digit: 0 }, type,
+        ['BAD', 'GOOD'].map((name, i) => makeQuery(name, i, line ? 'TIME_VALUE' : 'NAME_VALUE')),
+        '1.0.1', false, 'panel', [{ position: 'left', thresholds: [{ value: 1 }] }]);
+    test.each(['success', 'value', 'last-error', ...(line ? ['threshold'] : [])])('%s', async failAt => {
+        const { chart } = await runGeneratedCode(code, fetchByAlias({ BAD: makeFailure(), GOOD: line ? makeSuccess([[0, 42]]) : makeNameValue(42) },
+            failAt === 'last-error' ? { BAD: 3 } : { GOOD: 3 }), { failAt });
+        if (failAt === 'value' || failAt === 'threshold') {
+            expect(chart.setOption.mock.results.some(result => result.type === 'throw' && result.value.message === failAt)).toBe(true);
+        }
+        const changes = chart.setOption.mock.calls.map(([next]) => next.graphic?.[0]?.$action ?? next.graphic?.[0]?.id ?? 'value');
+        expect(changes.filter(change => change === 'remove')).toHaveLength(failAt === 'success' ? 1 : 0);
+        if (failAt === 'success') {
+            expect(changes[changes.length - 1]).toBe('remove');
+            if (line) expect(changes).toContain('threshold-line-0');
+        }
     });
 });

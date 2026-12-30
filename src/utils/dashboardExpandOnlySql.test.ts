@@ -1,5 +1,5 @@
-import { DashboardQueryParser } from './DashboardQueryParser';
-import { DashboardQueryParser as PublicDashboardQueryParser } from '../public-dashboard/utils/DashboardQueryParser';
+import { readPanelSeries } from './dashboardExport';
+import { parseDashboardSeries } from './DashboardQueryParser';
 
 /**
  * SQL for the two expand-only table types, v8.7's TYPE 7 (view) and TYPE 8 (transaction).
@@ -46,14 +46,12 @@ const createBlock = (overrides: Record<string, any> = {}) => ({
 
 const time = { interval: { IntervalType: 'hour', IntervalValue: 1 }, start: 1788278400000, end: 1788292800000 };
 
-const sqlFrom = (parser: typeof DashboardQueryParser, block: Record<string, any>) => {
-    const [queries] = parser('line', 'TIME_VALUE' as any, [block], [], {}, [], time as any);
-    return queries[0].sql as string;
-};
+const sqlFrom = (block: Record<string, any>) =>
+    parseDashboardSeries('line', 'TIME_VALUE', [block], [], {}, [], time).slots[0].query.sql;
 
 describe('transaction (TYPE 8) block SQL', () => {
     test('buckets on the block time column and reads the value column', () => {
-        const sql = sqlFrom(DashboardQueryParser, createBlock());
+        const sql = sqlFrom(createBlock());
 
         expect(sql).toContain("DATE_BIN('hour', 1, TS)");
         expect(sql).toContain('from MACHBASEDB.SYS.ORDERS');
@@ -63,7 +61,7 @@ describe('transaction (TYPE 8) block SQL', () => {
     // Both would be rejected by the engine. DURATION is gated on `type === 'log'` and rollup on a
     // match that a transaction table can never have, so this is a regression guard rather than a fix.
     test('never emits DURATION or ROLLUP', () => {
-        const sql = sqlFrom(DashboardQueryParser, createBlock({ duration: { from: '-1h', to: '1h' } }));
+        const sql = sqlFrom(createBlock({ duration: { from: '-1h', to: '1h' } }));
 
         expect(sql).not.toContain('DURATION');
         expect(sql).not.toContain('ROLLUP(');
@@ -73,8 +71,8 @@ describe('transaction (TYPE 8) block SQL', () => {
         const withFilter = (column: string, value: string) =>
             createBlock({ filter: [{ id: 'filter-1', column, operator: '=', value, useFilter: true, useTyping: false, typingValue: '' }] });
 
-        expect(sqlFrom(DashboardQueryParser, withFilter('DEVICE', 'dev-a'))).toContain("DEVICE = 'dev-a'");
-        expect(sqlFrom(DashboardQueryParser, withFilter('VAL', '1.5'))).toContain('VAL = 1.5');
+        expect(sqlFrom(withFilter('DEVICE', 'dev-a'))).toContain("DEVICE = 'dev-a'");
+        expect(sqlFrom(withFilter('VAL', '1.5'))).toContain('VAL = 1.5');
     });
 
     /**
@@ -83,7 +81,7 @@ describe('transaction (TYPE 8) block SQL', () => {
      * producing `AND  in ('dev-a')`. The expand-only guard makes the collapsed filter empty instead.
      */
     test('a collapsed saved block does not emit a filter on an empty column', () => {
-        const sql = sqlFrom(DashboardQueryParser, createBlock({ useCustom: false, name: '', tag: 'dev-a' }));
+        const sql = sqlFrom(createBlock({ useCustom: false, name: '', tag: 'dev-a' }));
 
         expect(sql).not.toContain('AND  in');
         expect(sql).not.toMatch(/\s{2}(in|=)\s/);
@@ -104,7 +102,7 @@ describe('view (TYPE 7) block SQL', () => {
         });
 
     test('reads the view without DURATION or ROLLUP', () => {
-        const sql = sqlFrom(DashboardQueryParser, viewBlock());
+        const sql = sqlFrom(viewBlock());
 
         expect(sql).toContain('from FACTORY_A.SYS.DEMO_VIEW');
         expect(sql).not.toContain('DURATION');
@@ -112,17 +110,13 @@ describe('view (TYPE 7) block SQL', () => {
     });
 
     test('a collapsed saved block does not emit a tag filter either', () => {
-        const sql = sqlFrom(DashboardQueryParser, viewBlock({ useCustom: false, name: '', tag: 'dev-a' }));
+        const sql = sqlFrom(viewBlock({ useCustom: false, name: '', tag: 'dev-a' }));
 
         expect(sql).not.toContain('AND  in');
     });
 });
 
-/**
- * The editor and the public board must agree. They are separate implementations, and the filter
- * quoting and the collapsed-block branches had drifted apart: the mirror quoted every filter value,
- * so a numeric filter that worked in the editor answered `MACHCLI-ERR-2032` on a shared link.
- */
+// A public panel receives the saved block through the live series projection (#1566).
 describe('editor and public dashboard agree', () => {
     test.each([
         ['expanded transaction', createBlock()],
@@ -130,7 +124,15 @@ describe('editor and public dashboard agree', () => {
         ['varchar filter', createBlock({ filter: [{ id: 'f', column: 'DEVICE', operator: '=', value: 'dev-a', useFilter: true, useTyping: false, typingValue: '' }] })],
         ['numeric filter', createBlock({ filter: [{ id: 'f', column: 'VAL', operator: 'in', value: '1.5', useFilter: true, useTyping: false, typingValue: '' }] })],
         ['expanded view', createBlock({ type: 'view', table: 'FACTORY_A.SYS.DEMO_VIEW' })],
-    ])('%s produces identical SQL in both trees', (_label, block) => {
-        expect(sqlFrom(PublicDashboardQueryParser, block)).toBe(sqlFrom(DashboardQueryParser, block));
+    ])('%s produces identical SQL in the editor and on a shared link', (_label, block) => {
+        const previous = window.location.href;
+        try {
+            const expected = sqlFrom(block);
+            window.history.replaceState(null, '', '/web/ui/board/A.dsh');
+            const panel = { type: 'Line', blockList: [block], transformBlockList: [], xAxisOptions: [] };
+            expect(readPanelSeries(panel, {}, time, [], 'shared').slots[0].query.sql).toBe(expected);
+        } finally {
+            window.history.replaceState(null, '', previous);
+        }
     });
 });

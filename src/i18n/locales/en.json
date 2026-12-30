@@ -2853,38 +2853,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "Download Panel Data (CSV)"
-        },
-        "filename": {
-            "label": "File Name"
-        },
-        "block": {
-            "label": "Block"
-        },
-        "all": {
-            "label": "All"
-        },
-        "all-count": {
-            "label": "All ({{count}})"
-        },
-        "block-not-found": {
-            "error": "Block not found at index {{index}}"
-        },
-        "block-failed": {
-            "error": "Failed to download block {{index}}"
-        },
         "failed": {
             "error": "Download failed. Please try again."
-        },
-        "downloading": {
-            "label": "Downloading..."
-        },
-        "download": {
-            "label": "Download"
-        },
-        "cancel": {
-            "label": "Cancel"
         }
     },
     "select-ui": {
@@ -6492,6 +6462,9 @@
         "invalid-time": {
             "error": "Please check the entered time."
         },
+        "sync-conflict": {
+            "error": "Panel links changed while you were editing. The panel was not saved. Review the links and try again."
+        },
         "alias-required": {
             "error": "Transform alias cannot be empty. Please enter an alias for all transform blocks."
         },
@@ -7085,6 +7058,66 @@
         },
         "list-failed": {
             "message": "Failed to load the reference list."
+        }
+    },
+    "extension-ui": {
+        "panel-menu": {
+            "label": "Panel menu"
+        },
+        "invalid-path": {
+            "label": "Invalid dashboard file path."
+        },
+        "open-linked": {
+            "label": "Open linked board"
+        },
+        "linked": {
+            "label": "Linked board"
+        },
+        "title": {
+            "label": "Title"
+        },
+        "theme": {
+            "label": "Theme"
+        },
+        "default": {
+            "label": "Default"
+        },
+        "loading": {
+            "label": "Loading extension…"
+        },
+        "unavailable": {
+            "label": "Extension panel unavailable"
+        },
+        "recheck": {
+            "label": "Re-check status"
+        },
+        "reset": {
+            "label": "Reset job"
+        },
+        "continue-update": {
+            "label": "Continue Update"
+        },
+        "uninstall": {
+            "label": "Complete uninstall"
+        },
+        "pending": {
+            "label": "{{name}} has an unfinished package job."
+        },
+        "check-failed": {
+            "label": "Could not check package jobs. Try again."
+        },
+        "recover": {
+            "label": "Close this window and use Re-check status on the package card before continuing."
+        },
+        "installed": {
+            "label": "Packages that finished before it stay installed."
+        },
+        "retry": {
+            "label": "Retry"
+        },
+        "catalog": {
+            "title_other": "{{count}} catalog problems",
+            "title_one": "{{count}} catalog problem"
         }
     },
     "archive-warnings": {
@@ -10184,6 +10217,9 @@
             },
             "video": {
                 "message": "{{name}}: a video is shown only in the dashboard."
+            },
+            "extension": {
+                "message": "{{name}}: an extension panel is shown only in the dashboard."
             },
             "panel-damaged": {
                 "title": "Can't load this panel.",

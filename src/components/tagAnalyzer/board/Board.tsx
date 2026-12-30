@@ -47,6 +47,7 @@ import {
     type RangeExpressionInput,
 } from '../rangeExpression/rangeModel';
 import { getEnclosingRange } from '../rangeExpression/rangeArithmetic';
+import { normalizeTagAnalyzerRangeValue, parseRangeInputValue } from '../rangeExpression/rangeInput';
 
 import type { PanelBroadcastRequests } from '../panel/rangeControl/rangeRuntime';
 import { useBoardState } from './useBoardState';
@@ -128,9 +129,13 @@ export default function Board({
         sPanelRanges,
         'numeric',
     );
+    const sTimeEdges = {
+        start: getBoardTimeEdge(sBoardInfo.boardTimeRange.start),
+        end: getBoardTimeEdge(sBoardInfo.boardTimeRange.end),
+    };
     const sRangeChipsBoardInfo = {
         dashboard: {
-            timeRange: sBoardInfo.boardTimeRange,
+            timeRange: sTimeEdges,
             distanceRange: sBoardInfo.boardNumericRange,
         },
     };
@@ -228,8 +233,8 @@ export default function Board({
         const width = reference.currentRange.end - reference.currentRange.start;
         const offset = width * (direction === 'l' ? -1 : 1);
         applyBoardRange(rangeKind, {
-            start: String(reference.currentRange.start + offset),
-            end: String(reference.currentRange.end + offset),
+            start: normalizeTagAnalyzerRangeValue(reference.currentRange.start + offset, rangeKind === 'numeric'),
+            end: normalizeTagAnalyzerRangeValue(reference.currentRange.end + offset, rangeKind === 'numeric'),
         });
     }
 
@@ -456,13 +461,14 @@ export default function Board({
                 <TimeRangeModal
                     key={sBoardRangeKind}
                     pUseRecoil={false}
+                    pAllowNegativeTime
                     pLockTab={sBoardRangeKind === 'numeric' ? 'distance' : 'time'}
                     pStartTime={sBoardRangeKind === 'numeric'
                         ? sBoardInfo.boardNumericRange.start || sNumericPanelRangeReference?.currentRange.start || 0
-                        : getTimeModalEdge(sBoardInfo.boardTimeRange.start, sTimeRangeReference.currentRange.start, 'now-1h')}
+                        : getTimeModalEdge(sTimeEdges.start, sTimeRangeReference.currentRange.start, 'now-1h')}
                     pEndTime={sBoardRangeKind === 'numeric'
                         ? sBoardInfo.boardNumericRange.end || sNumericPanelRangeReference?.currentRange.end || 0
-                        : getTimeModalEdge(sBoardInfo.boardTimeRange.end, sTimeRangeReference.currentRange.end, 'now')}
+                        : getTimeModalEdge(sTimeEdges.end, sTimeRangeReference.currentRange.end, 'now')}
                     pBounds={sBoardRangeKind === 'numeric' && sNumericPanelRangeReference
                         ? { min: sNumericPanelRangeReference.fullRange.start, max: sNumericPanelRangeReference.fullRange.end }
                         : null}
@@ -470,7 +476,10 @@ export default function Board({
                     pSetTimeRangeModal={(open) => {
                         if (!open) setBoardRangeModalOpenedAt(undefined);
                     }}
-                    pSaveCallback={(start, end) => applyBoardRange(sBoardRangeKind, { start: String(start), end: String(end) })}
+                    pSaveCallback={(start, end) => applyBoardRange(sBoardRangeKind, {
+                        start: normalizeTagAnalyzerRangeValue(start, sBoardRangeKind === 'numeric'),
+                        end: normalizeTagAnalyzerRangeValue(end, sBoardRangeKind === 'numeric'),
+                    })}
                 />
             )}
             {isActiveTab && boardSave.isSaveAsOpen && (
@@ -530,17 +539,23 @@ function getInitialBoardRangeKind(info: BoardInfo): AxisKind {
         : 'time';
 }
 
+function getBoardTimeEdge(value: string): string | number {
+    const numeric = Number(value);
+    if (value.trim() === '' || !Number.isFinite(numeric)) return value;
+    // Bare numeric inputs in older TAZ files include four-digit calendar years.
+    return parseRangeInputValue(value, 'time') ?? numeric;
+}
+
 function getTimeModalEdge(
-    value: string,
+    value: string | number,
     fallback: number,
     emptyFallback: string,
 ): string | number {
+    if (typeof value === 'number') return value;
     const trimmed = value.trim();
     if (trimmed === '') return emptyFallback;
     if (trimmed.includes('now') || trimmed.includes('last')) return trimmed;
-    const numeric = Number(trimmed);
-    if (Number.isFinite(numeric)) return numeric;
-    return trimmed.includes('first') ? fallback : trimmed;
+    return trimmed.includes('first') ? fallback : value;
 }
 
 function getBoardRangeReference(

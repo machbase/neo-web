@@ -7,6 +7,7 @@
 // here and not merely implied. Everything around it (stop → copy → re-read →
 // install → start) must stay put.
 
+import { deleteAssets, deleteRegistration, unpublish } from '@/extensions/assetWriter';
 import { runUpdate } from './updateFlow';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
@@ -15,6 +16,9 @@ import { stepRunScript } from './steps/runPkgScript';
 import { checkPkgHealth } from './steps/pkgHealth';
 import type { LifecycleContext } from './types';
 
+jest.mock('@/extensions/assetWriter', () => ({
+    preparePublication: jest.fn(), publishAssets: jest.fn(), unpublish: jest.fn(), deleteRegistration: jest.fn(), deleteAssets: jest.fn(),
+}));
 jest.mock('./steps/archiveExtract', () => ({ stepArchiveExtract: jest.fn() }));
 jest.mock('./steps/pkgCopy', () => ({ stepPkgCopy: jest.fn() }));
 jest.mock('./steps/readManifest', () => ({ stepReadManifest: jest.fn() }));
@@ -133,6 +137,46 @@ describe('runUpdate — fetch step selection', () => {
         await runUpdate(ctx);
 
         expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run start']);
+    });
+
+    test.each(['local', 'hub'] as const)('a regular %s update runs only the declared install command', async source => {
+        withManifests({ version: '1.0.0' }, { version: '2.0.0', scripts: { install: 'setup.sh' } });
+        failing.add('start');
+        expect(await runUpdate(makeCtx({ source, tag: '2.0.0' }))).toMatchObject({ ok: true });
+        expect(mockScript.mock.calls.map(([, key]) => key)).toEqual(['install']);
+    });
+
+    test.each(['install', 'start'])('a declared %s failure still fails the update', async hook => {
+        withManifests({}, { scripts: { install: 'setup.sh', start: 'start.sh' } });
+        failing.add(hook);
+        expect(await runUpdate(makeCtx())).toMatchObject({ ok: false, reason: `its ${hook} script failed` });
+        expect(mockScript.mock.calls.map(([, key]) => key)).toEqual(hook === 'install' ? ['install'] : ['install', 'start']);
+    });
+
+    test.each(['declared', 'registration only'])('removing an owned extension (%s) skips an absent start and withdraws assets', async prior => {
+        withManifests({ scripts: { stop: 'stop.sh' }, ...(prior === 'declared' && { neoExtensions: { apiVersion: 1, features: {} } }) }, {});
+        jest.mocked(unpublish).mockResolvedValueOnce(true);
+        // Both cases describe an owned registration. Only its successful removal permits cleanup.
+        jest.mocked(deleteRegistration).mockResolvedValueOnce(true);
+        const ctx = makeCtx({ source: 'local', tag: '2.0.0' });
+        expect((await runUpdate(ctx)).ok).toBe(true);
+        expect(order).not.toContain('run start');
+        expect(deleteRegistration).toHaveBeenCalledWith(ctx);
+        expect(deleteAssets).toHaveBeenCalledWith(ctx);
+    });
+
+    test('no registration means no authority to clean a directory left at the asset path', async () => {
+        withManifests({ neoExtensions: { apiVersion: 1, features: {} } }, {});
+        jest.mocked(unpublish).mockResolvedValueOnce(false);
+        jest.mocked(deleteRegistration).mockResolvedValueOnce(false);
+        expect(await runUpdate(makeCtx())).toMatchObject({ ok: true });
+        expect(deleteAssets).not.toHaveBeenCalled();
+    });
+
+    test('a UI-only release with no start hook skips restart', async () => {
+        withManifests({ scripts: { stop: 'stop.sh' } }, { neoExtensions: { apiVersion: 1, features: {} } });
+        await runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }));
+        expect(order).not.toContain('run start');
     });
 
     test('a failing archiveExtract aborts before the post-update manifest read', async () => {

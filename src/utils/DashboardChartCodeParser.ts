@@ -1,7 +1,7 @@
 import { unitFormatter } from './Chart/formatters';
 import { compareVersions } from './version/utils';
 import { liquidFillRatioCode } from './chartOptionNumber';
-import { dashboardTqlPath } from './dashboardTqlEndpoint';
+import { dashboardTqlPath, readDashboardStorage } from './dashboardTqlEndpoint';
 
 const ERR_COLOR = '#fa6464';
 const ERR_FONT_SIZE = '16';
@@ -9,11 +9,8 @@ const ERR_FONT_FAMILY = 'Pretendard';
 /** SYNTAX_ERR */
 const SYNTAX_ERR = (trigger: string, position: 'top' | 'center' | 'bottom') => {
     return `if (${trigger}) {
-        const isDuplicateError = sErr?.some((err) => err === obj?.reason);
-        const sTknRegex = /token is expired by/i;
-        const isTknExpired = sErr?.some((err) => err === sTknRegex(obj?.reason));
-        if (!isDuplicateError && !isTknExpired) sErr?.push(obj?.reason);
-        \t_chartOption.graphic = [{
+        if (!sErr.includes(obj.reason)) sErr.push(obj.reason);
+        \t_chartOption.graphic = [{ id: 'neo-chart-error',
         \t\ttype: 'text',
         \t\tleft: 'center',
         \t\ttop: '${position}',
@@ -28,33 +25,17 @@ const SYNTAX_ERR = (trigger: string, position: 'top' | 'center' | 'bottom') => {
         \t\t\toverflow: 'break'
         \t\t}
         \t}];
-        \t_chartOption.series[aIdx].data = [];
+        \tif (_chartOption.series[aIdx]) _chartOption.series[aIdx].data = [];
         \tsCount += 1;
-        \t_chart.setOption(_chartOption)
-        \treturn;
-    } else {
-        sErr = [];
-        _chartOption.graphic = [{
-        \t\ttype: 'text',
-        \t\tleft: 'center',
-        \t\ttop: '${position}',
-        \t\tstyle: {
-        \t\t\ttext: '',
-        \t\t\tfontSize: ${ERR_FONT_SIZE},
-        \t\t\tfontWeight: 'normal',
-        \t\t\tfontFamily: '${ERR_FONT_FAMILY}',
-        \t\t\tfill: '${ERR_COLOR}',
-        \t\t\twidth: _chart.getWidth() * 0.9,
-        \t\t\toverflow: 'break'
-        \t\t}
-        \t}];
         \t_chart.setOption(_chartOption);
+            _chart.hasErrorGraphic = true;
+        \treturn;
     }`;
 };
 /** SYNTAX_ERR_TEXT */
 const SYNTAX_ERR_TEXT = (aPanelId?: string) => {
     return `\t\t\t\tif (!obj?.success) {
-        \t\t\t\t\tconst sDOM = document.getElementById('${aPanelId}-text');
+        \t\t\t\t\tconst sDOM = attempt?.text ?? document.getElementById(${JSON.stringify(aPanelId + '-text')});
         \t\t\t\t\tif (sDOM) {
         \t\t\t\t\t\tsDOM.innerText = obj?.reason ?? '';
         \t\t\t\t\t\tsDOM.style.color = '${ERR_COLOR}';
@@ -92,7 +73,7 @@ const NO_DATA_FINAL = (position: 'top' | 'center' | 'bottom', aTime: { start: st
     return `
     if (sCount >= sQuery.length && sEmptyCount >= sQuery.length) {
         \tsErr = [];
-        \t_chartOption.graphic = [{
+        \t_chartOption.graphic = [{ id: 'neo-chart-error',
         \t\ttype: 'text',
         \t\tleft: 'center',
         \t\ttop: '${position}',
@@ -108,9 +89,7 @@ const NO_DATA_FINAL = (position: 'top' | 'center' | 'bottom', aTime: { start: st
         \t\t}
         \t}];
         \t_chart.setOption(_chartOption);
-    } else if (sCount >= sQuery.length) {
-        \t_chartOption.graphic = [];
-        \t_chart.setOption(_chartOption);
+        _chart.hasErrorGraphic = true;
     };`;
 };
 /** NAME_VALUE func */
@@ -120,22 +99,24 @@ const NameValueFunc = (aChartType: string, aChartOptions: any, aVersion: string,
     const sVersion = compareVersions(aVersion, '1.0.1');
     let sUnit = aChartOptions?.unit;
     let sDigit = aChartOptions?.digit;
-    let sAxis = `{ ..._chartOption.series[0], data: sData }`;
+    let sAxis = `{ ..._chartOption.series[0], data: [] }`;
     if (sVersion < 0) {
         sUnit = { suffix: aChartOptions?.unit ?? '' };
         if (sIsGauge) sDigit = aChartOptions?.gaugeValueLimit;
     }
     const sFormatter = unitFormatter(sUnit, sDigit);
-    if (sVersion >= 0 && sIsGauge) sAxis = `{ ..._chartOption.series[0], axisLabel: {..._chartOption.series[0], formatter: ${sFormatter.formatter}}, data: sData }`;
+    if (sVersion >= 0 && sIsGauge) sAxis = `{ ..._chartOption.series[0], axisLabel: {..._chartOption.series[0].axisLabel, formatter: ${sFormatter.formatter}}, data: [] }`;
     const sGaugeNaNFormatter = `if (isNaN(Number.parseFloat(obj?.data?.rows?.[0]?.[0].value))) {_chartOption.series[0].detail.formatter = function (value) {return 'No-data'}} else {_chartOption.series[0].detail.formatter = ${sFormatter.formatter}}`;
     return `(obj) => {
         \t${SYNTAX_ERR('!obj.success', sPosition)}
         \t${NO_DATA(NO_VALUE(FIRST_VALUE))}
         \t\t${sIsGauge && sGaugeNaNFormatter}
-        \t\tsData[aIdx] = obj?.data?.rows?.[0]?.[0] ?? 0;
+        \t\tif (!sEmptyFlags[aIdx]) {
+                const item = obj.data.rows[0][0];
+                sData[aIdx] = ${sIsGauge ? 'item' : 'sQuery[aIdx].color ? { ...item, itemStyle: { ...item.itemStyle, color: sQuery[aIdx].color } } : item'};
+            }
         \t\tsCount += 1;
         \t\t_chartOption.series[0] = ${sAxis};
-        \t\tif (sCount === sQuery.length) _chart.setOption(_chartOption);
         \t\t${NO_DATA_FINAL(sPosition, aTime)}
         \t}`;
 };
@@ -189,7 +170,7 @@ const TimeValueFunc = (aTime: { start: string; end: string }, aYAxisOptions: any
     const sThresholdCode =
         sThresholdList.length > 0
             ? `
-        if (sCount >= sQuery.length && sEmptyCount < sQuery.length) {
+        if (sCount >= sQuery.length && sEmptyCount < sQuery.length && (!sErr.length || hasValue)) {
             var sThresholds = ${JSON.stringify(sThresholdList)};
             var gridRect = _chart.getModel().getComponent('grid').coordinateSystem.getRect();
             var sGraphics = [];
@@ -245,9 +226,9 @@ const TextFunc = (aChartOptions: any, aVersion: string, aTime: { start: string; 
     tmpColorSet.sort((a: any, b: any) => parseFloat(b[0]) - parseFloat(a[0]));
     tmpColorSet.push(tmpPop);
     const colorInjectTxt = tmpColorSet.map((aChartOption: any, aIdx: number) => {
-        if (aChartOption[0] === 'default') return `${aIdx === 0 ? '' : 'else '}return '${aChartOption[1]}';`;
-        if (aIdx === 0) return `if (aValue > ${parseInt(aChartOption[0])}) return '${aChartOption[1]}';`;
-        else return `else if (aValue > ${parseInt(aChartOption[0])}) return '${aChartOption[1]}';`;
+        if (aChartOption[0] === 'default') return `${aIdx === 0 ? '' : 'else '}return ${JSON.stringify(aChartOption[1])};`;
+        if (aIdx === 0) return `if (aValue > ${parseInt(aChartOption[0])}) return ${JSON.stringify(aChartOption[1])};`;
+        else return `else if (aValue > ${parseInt(aChartOption[0])}) return ${JSON.stringify(aChartOption[1])};`;
     });
     let sUnit = aChartOptions?.unit;
     if (compareVersions(aVersion, '1.0.1') < 0) sUnit = { suffix: aChartOptions?.unit ?? '' };
@@ -263,16 +244,16 @@ const TextFunc = (aChartOptions: any, aVersion: string, aTime: { start: string; 
         \t\t\t_chartOption.series[0].data = obj?.data?.rows ?? [];
         \t\t\t_chart.setOption(_chartOption);
         \t\t} else {
-        \t\t\tconst sDOM = document.getElementById('${aPanelId}-text');
+        \t\t\tconst sDOM = attempt?.text ?? document.getElementById(${JSON.stringify(aPanelId + '-text')});
         \t\t\tif (sDOM) {
         \t\t\t\tvar sFontSize = ${aChartOptions?.fontSize ?? 100};
         \t\t\t\tvar sValue = !${NO_VALUE(FIRST_VALUE)} ? unitFormatter(obj?.data?.rows?.[0]?.[0]?.value) : '';
         \t\t\t\tvar sColor = setColor(sValue);
         \t\t\t\tif (${NO_VALUE(FIRST_VALUE)}) {sValue = 'No data available\\n' + new Date(${aTime.start}).toLocaleString('en-GB') + ' ~ ' + new Date(${
         aTime.end
-    }).toLocaleString('en-GB'); 
-    sFontSize = ${ERR_FONT_SIZE}; 
-    sColor = '${ERR_COLOR}'; 
+    }).toLocaleString('en-GB');
+    sFontSize = ${ERR_FONT_SIZE};
+    sColor = '${ERR_COLOR}';
     sDOM.style.textAlign = 'center';
     } else sDOM.style.textAlign = 'start';
         \t\t\t\tsDOM.style.fontSize = sFontSize + 'px';
@@ -299,7 +280,7 @@ const Geomapfunc = (aChartOptions: any, aTime: { start: string; end: string }) =
     function finalize() {
         queryList.forEach(function (query, idx) {
             var rows = $.db().query(query.sql);
-            
+
             if (rows) {
                 rows.forEach(function (row) {
                     hasData = true;
@@ -357,11 +338,12 @@ export const DashboardChartCodeParser = (
     aPanelVersion: string,
     isSave: boolean = false,
     aPanelId?: string,
-    aYAxisOptions?: any
+    aYAxisOptions?: any,
+    request?: number
 ) => {
     const sDataType = aParsedQuery[0]?.dataType ?? 'TIME_VALUE';
-    const sAccToken = localStorage.getItem('accessToken');
-    const sXConsoleId = localStorage.getItem('consoleId');
+    const sAccToken = !isSave && readDashboardStorage('accessToken');
+    const sXConsoleId = !isSave && readDashboardStorage('consoleId');
     const sTime = aParsedQuery[0]?.time ?? { start: '0', end: '0' };
     let sInjectFunc = null;
 
@@ -379,32 +361,119 @@ export const DashboardChartCodeParser = (
             query: `${aQuery.query}`,
             idx: aQuery.idx,
             alias: aQuery.alias,
+            color: aQuery.color,
+            isFakePlaceholder: aQuery.isFakePlaceholder,
         };
     });
 
+    // Saved TQL runs independently. Live panels share their request ID with this script
+    // through the chart container so an old series cannot update a reused ECharts instance.
+    const fenced = request !== undefined && !isSave;
+    const guard = fenced ? `const root = _chart.getDom()?.closest('[data-chart-request]');
+        const attempt = root?.chartAttempt;
+        const controller = new AbortController();
+        const isCurrent = () => !controller.signal.aborted && root?.isConnected && root.dataset.chartRequest === "${request}";
+        const report = result => {
+            if (!isCurrent() || root.dataset.chartSeriesResult !== 'pending') return;
+            root.dataset.chartSeriesResult = result;
+            root.dispatchEvent(new Event('chart-series-result'));
+        };` : 'const attempt = undefined; const isCurrent = () => true; const report = () => {};';
+    const hasPoint = `rows.some(row => Array.isArray(row) && row[0] != null && !${NO_VALUE('row[1]')})`;
+    const text = aChartType === 'text';
+    const buffered = !text && sDataType === 'NAME_VALUE' && aChartType !== 'liquidFill';
+    const painted = text ? `(aIdx === 1 ? ${hasPoint} : !${NO_VALUE(FIRST_VALUE)})`
+        : sDataType === 'NAME_VALUE' ? `!${NO_VALUE(FIRST_VALUE)}` : hasPoint;
+    const apply = `obj => {
+            if (!isCurrent()) return;
+            const rows = obj.data?.rows;
+            const hasValue = obj.success && ${painted};
+            const state = obj.success ? (hasValue ? 'painted' : 'empty') : obj.queryError ? 'drawnError' : 'failed';
+            (${sInjectFunc})(obj);
+            if (hasValue && !${buffered}) clearError();
+            ${buffered ? "if (hasValue || state === 'drawnError') lastPaintWasError = state === 'drawnError';" : ''}
+            slots[aIdx] = state;
+            ${text || buffered ? '' : "if (state === 'painted') { attempt?.record(slots); report('painted'); }"}
+        }`;
+    const finalize = `() => {
+            if (!isCurrent()) return;
+            ${text ? `if (slots.some(state => state === 'failed' || state === 'drawnError')) {
+                attempt?.record(['failed']);
+                report('failed');
+                return;
+            }` : ''}
+            ${buffered ? `if (slots.includes('painted')) {
+                try {
+                    _chartOption.series[0].data = sData.filter(Boolean);
+                    _chart.setOption(_chartOption);
+                    if (!lastPaintWasError) clearError();
+                } catch {
+                    slots.fill('failed');
+                }
+            }` : ''}
+            attempt?.record(slots);
+            report(slots.includes('painted') ? 'painted' : slots.every(state => state === 'empty') ? 'empty' : 'failed');
+        }`;
     // GEN func
     const sFunction = `function getData(aTql, aIdx) {
-        \tfetch("${window.location.origin}${dashboardTqlPath(isSave)}", {
+        \treturn fetch("${window.location.origin}${dashboardTqlPath(isSave)}", {
             \tmethod: "POST",
             \theaders: {"Accept": "application/json, text/plain, */*", "Content-Type": "text/plain" ${
-                isSave ? '' : `, "Authorization": "Bearer ${sAccToken}", "X-Console-Id": "${sXConsoleId}, console-log-level=NONE"`
+                isSave ? '' : `, "Authorization": ${JSON.stringify('Bearer ' + sAccToken)}, "X-Console-Id": ${JSON.stringify(sXConsoleId + ', console-log-level=NONE')}`
             }},
-            \tbody: aTql
+            \tbody: aTql${fenced ? ', signal: controller.signal' : ''}
         \t})
-        \t.then((rsp) => rsp.json())
-        \t.then(${sInjectFunc})
-        \t.catch((err) => { sCount += 1; })
+        \t.then(async rsp => {
+            let obj;
+            try { obj = await rsp.json(); } catch { /* An HTTP error can be an HTML page. */ }
+            if (rsp.ok !== false && obj?.success === true && Array.isArray(obj.data?.rows) && obj.data.rows.every(Array.isArray)) return obj;
+            const queryError = obj?.success === false && typeof obj.reason === 'string' && obj.reason.trim().length > 0;
+            const fallback = rsp.ok === false ? 'HTTP ' + rsp.status : 'Failed to load the chart.';
+            return { success: false, queryError, reason: queryError ? obj.reason : fallback };
+        })
+        \t.then(${apply})
+        \t.catch((err) => { sCount += 1; slots[aIdx] = 'failed'; })
         };`;
     // GEN loop
-    const sLoop = `sQuery.forEach((aData, idx) => {\n` + `\t\t\tgetData(aData.query, idx);\n` + `\t\t});`;
+    const sLoop = fenced ? `if (isCurrent() && (!attempt || attempt.run(Number(root.dataset.chartRequest)))) {
+            const cancel = () => controller.abort();
+            root.addEventListener('cancel-chart-series', cancel, { once: true });
+            root.dataset.chartSeriesResult = 'pending';
+            root.dataset.chartSeriesPending = "${request}";
+            root.dataset.chartSeriesStartedAt = String(performance.now());
+            const requests = start();
+            if (requests.length > 1) Promise.race(requests).then(() => {
+                if (isCurrent()) root.dataset.chartSeriesPartialAt = String(performance.now());
+            });
+            Promise.all(requests).then(finalize).finally(() => {
+                root.removeEventListener('cancel-chart-series', cancel);
+                if (root.dataset.chartSeriesPending === "${request}") {
+                    report('failed');
+                    delete root.dataset.chartSeriesPending;
+                    delete root.dataset.chartSeriesStartedAt;
+                    delete root.dataset.chartSeriesPartialAt;
+                }
+            });
+        }` : 'Promise.all(start()).then(finalize);';
 
     return `{
         let sQuery = ${JSON.stringify(sDynamicVariable)};
         let sData = [];
+        ${buffered ? 'let lastPaintWasError = false;' : ''}
         let sErr = [];
         let sCount = 0;
         let sEmptyFlags = [];
         let sEmptyCount = 0;
+        ${guard}
+        const slots = sQuery.map(entry => entry.isFakePlaceholder ? 'empty' : 'pending');
+        const clearError = () => {
+            if (!_chart.hasErrorGraphic) return;
+            _chart.setOption({ graphic: [{ id: 'neo-chart-error', $action: 'remove' }] });
+            _chart.hasErrorGraphic = false;
+            delete _chartOption.graphic;
+            sErr = [];
+        };
+        const start = () => sQuery.map((entry, idx) => entry.isFakePlaceholder ? Promise.resolve() : getData(entry.query, idx));
+        const finalize = ${finalize};
         ${sFunction}
         ${sLoop}
     }`;

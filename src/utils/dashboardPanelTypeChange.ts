@@ -1,8 +1,9 @@
 import { CheckPlgChart, DefaultCommonOption, chartTypeConverter, getDefaultSeriesOption } from '@/utils/eChartHelper';
 import { requireDashboardPanel } from '@/utils/panelValidator';
 import { geomapAggregatorList } from '@/utils/dashboardUtil';
+import { expandedTagFilters } from './dashboardConditions';
 import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
-import { CalcBlockTotal, CalcBlockTotalType } from '@/utils/helpers/Dashboard/BlockHelper';
+import { afterSeriesDelete, CalcBlockTotal, CalcBlockTotalType } from '@/utils/helpers/Dashboard/BlockHelper';
 import { TrxParsedBlockType } from '@/utils/Chart/TransformDataParser';
 import { deactivateFullTyping } from '@/utils/fullTypingDateBin';
 import { ChartType, E_CHART_TYPE } from '@/type/eChart';
@@ -56,7 +57,10 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
     if (sIsPlgChart) sResVal.plg = sIsPlgChart.plg;
     else sResVal.plg = undefined;
 
-    if (sIsGeomap) sResVal.transformBlockList = [];
+    if (sIsGeomap) {
+        Object.assign(sResVal, afterSeriesDelete(sResVal, 'all-transforms'));
+        sResVal.transformBlockList = [];
+    }
 
     // Normalize the panel for the NEW type BEFORE any block manipulation, using the same repair the
     // loader runs when opening a .dsh. Backfills blockList (to [] if a TQL/legacy panel never had one),
@@ -85,41 +89,45 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
     const sBlockCntInfo: CalcBlockTotalType = CalcBlockTotal(sResVal);
     if (sBlockCntInfo.total > sBlockCntInfo.limit) {
         let sLimit = sBlockCntInfo.limit;
-        const sQueryBlock = sResVal.blockList.map((qBlock: any) => {
-            if (sLimit > 0) {
-                --sLimit;
-                return { ...qBlock, isVisible: true };
-            } else return { ...qBlock, isVisible: false };
-        });
-        const sTrxBlock: TrxParsedBlockType[] = sResVal?.transformBlockList?.map((tBlock: TrxParsedBlockType) => {
-            if (sLimit > 0) {
-                --sLimit;
-                return { ...tBlock, isVisible: true };
-            } else return { ...tBlock, isVisible: false };
-        });
-
-        sResVal.blockList = sQueryBlock;
-        sResVal.transformBlockList = sTrxBlock;
-    }
-
-    if (sConvertedChartType !== E_CHART_TYPE.GEOMAP) {
-        if (sConvertedChartType !== E_CHART_TYPE.LINE && sConvertedChartType !== E_CHART_TYPE.BAR) {
-            sResVal.blockList = sResVal.blockList.map((block: any) => {
-                return { ...block, values: [block.values[0]], customFullTyping: deactivateFullTyping(block) };
-            });
-        } else {
-            sResVal.blockList = sResVal.blockList.map((block: any) => {
-                return { ...block, values: [block.values[0]] };
+        if (Array.isArray(sResVal.blockList)) {
+            sResVal.blockList = sResVal.blockList.map((qBlock: any) => {
+                if (sLimit > 0) {
+                    --sLimit;
+                    return { ...qBlock, isVisible: true };
+                } else return { ...qBlock, isVisible: false };
             });
         }
-    } else {
-        sResVal.blockList = sResVal.blockList.map((block: any) => {
-            const sTmpValues = block.values.map((value: any) => {
-                if (geomapAggregatorList.includes(value.aggregator) || value.aggregator?.match(VARIABLE_REGEX)) return value;
-                else return { ...value, aggregator: geomapAggregatorList[0] };
+        if (Array.isArray(sResVal.transformBlockList)) {
+            sResVal.transformBlockList = sResVal.transformBlockList.map((tBlock: TrxParsedBlockType) => {
+                if (sLimit > 0) {
+                    --sLimit;
+                    return { ...tBlock, isVisible: true };
+                } else return { ...tBlock, isVisible: false };
             });
-            return { ...block, values: sTmpValues, useCustom: true, customFullTyping: deactivateFullTyping(block) };
-        });
+        }
+    }
+
+    if (Array.isArray(sResVal.blockList)) {
+        if (sConvertedChartType !== E_CHART_TYPE.GEOMAP) {
+            if (sConvertedChartType !== E_CHART_TYPE.LINE && sConvertedChartType !== E_CHART_TYPE.BAR) {
+                sResVal.blockList = sResVal.blockList.map((block: any) => {
+                    return { ...block, values: [block.values[0]], customFullTyping: deactivateFullTyping(block) };
+                });
+            } else {
+                sResVal.blockList = sResVal.blockList.map((block: any) => {
+                    return { ...block, values: [block.values[0]] };
+                });
+            }
+        } else {
+            sResVal.blockList = sResVal.blockList.map((block: any) => {
+                const sTmpValues = block.values.map((value: any) => {
+                    if (geomapAggregatorList.includes(value.aggregator) || value.aggregator?.match(VARIABLE_REGEX)) return value;
+                    else return { ...value, aggregator: geomapAggregatorList[0] };
+                });
+                const filter = block.useCustom ? block.filter : expandedTagFilters(block);
+                return { ...block, filter, values: sTmpValues, useCustom: true, customFullTyping: deactivateFullTyping(block) };
+            });
+        }
     }
 
     return sResVal;

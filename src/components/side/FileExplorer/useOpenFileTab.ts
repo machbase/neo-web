@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { hasPendingBoardSave, isFileSnapshotCurrent, publishLoadedBoard } from '@/api/repository/fileWriteQueue';
-import { getTabSessionRevision, useReadTabsTransaction, useTabRuntimeCommands, useTabTransaction, type useTabOwner, type GBoardListType } from '@/features/tabs/runtime';
+import { detachFile, hasDirtyPanel } from '@/features/tabs/runtime/panelDialog';
+import { useTabsRuntimeStore, getTabSessionRevision, useReadTabsTransaction, useTabRuntimeCommands, useTabTransaction, type useTabOwner, type GBoardListType } from '@/features/tabs/runtime';
 import { fromBoardDraft, sameData } from '@/features/tabs/runtime/boardProjection';
 import { captureOverwriteSnapshot } from '@/features/tabs/core/concurrency';
 import type { TabId } from '@/features/tabs/core/types';
@@ -40,6 +41,7 @@ type OpenResult = { status: 'opened' | 'existing'; focused: boolean } | { status
     | { status: 'failed'; failure: Extract<LoadBoardResult, { error: string }> };
 
 export function useOpenFileTab() {
+    const store = useTabsRuntimeStore();
     const begin = useBeginOpen();
     const commands = useTabRuntimeCommands();
     const read = useReadTabsTransaction();
@@ -60,18 +62,26 @@ export function useOpenFileTab() {
                 if (focused) commands.selectTab(existing.id);
                 return { status: 'existing', focused };
             }
-            const loaded = await loadBoardFromFile(file, owner?.ownerTabId ?? commands.allocateTabId());
+            const id = owner?.ownerTabId ?? commands.allocateTabId();
+            const loaded = await loadBoardFromFile(file, id);
             if (!request.current() || (canApply && !canApply()) || (work && !requests.isCurrent(work))
                 || run(tx => tx.getLinkedFileCloseRevision(path)) !== closeRevision) return { status: 'stale' };
             if (loaded.error !== undefined) return { status: 'failed', failure: loaded };
             const focused = request.canFocus();
-            const board = publishLoadedBoard(loaded);
+            const board = { ...publishLoadedBoard(loaded), id };
             const session = read.getSessionRevision();
             // Another entry point may have opened this file during the read. Keep any
             // user-edited tab intact, but refresh an unedited tab if this read is strictly fresher.
             run(tx => {
                 const { boards, meta } = tx.getStateSnapshot();
                 const opened = boards.find(matches);
+                const openLoaded = (detachId?: string) => tx.updateTabs(current => {
+                    const kept = detachId ? current.map(item => item.id === detachId ? detachFile(item) : item) : current;
+                    return {
+                        boards: owner ? kept.map(item => item.id === owner.ownerTabId ? board : item) : [...kept, board],
+                        selectedTabId: focused ? board.id : undefined,
+                    };
+                });
                 if (opened) {
                     const tab = meta.tabById[opened.id];
                     const baseline = tab && 'savedBaseline' in tab.payload ? tab.payload.savedBaseline : undefined;
@@ -84,6 +94,9 @@ export function useOpenFileTab() {
                         && loaded.observation.observedAt > baseline.observedAt;
                     if (isFresherUnedited) {
                         const tabOwner = { sessionRevision: session, ownerTabId: opened.id as TabId, remountRevision: tab.meta.remountRevision };
+                        if (hasDirtyPanel(store, opened.id) && !sameData(baseline.value, board.savedCode)) {
+                            return openLoaded(opened.id);
+                        }
                         if (sameData(baseline.value, board.savedCode)) {
                             tx.setTabSavedBaseline(tabOwner, board.savedBaseline);
                         } else {
@@ -102,15 +115,12 @@ export function useOpenFileTab() {
                     if (focused) tx.selectTab(opened.id as TabId);
                     return;
                 }
-                tx.updateTabs(current => ({
-                    boards: owner ? current.map(item => item.id === owner.ownerTabId ? board : item) : [...current, board],
-                    selectedTabId: focused ? board.id : undefined,
-                }));
+                openLoaded();
             });
             return { status: 'opened', focused };
         } finally {
             if (work) requests.release(work);
             request.release();
         }
-    }, [begin, commands, read, run]);
+    }, [begin, commands, read, run, store]);
 }

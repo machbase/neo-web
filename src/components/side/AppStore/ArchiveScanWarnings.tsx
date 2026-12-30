@@ -27,7 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { VscWarning } from 'react-icons/vsc';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
-import { resolveArchiveWarnings } from './archiveWarningState';
+import { MANAGED_SCAN_SUBJECT, resolveArchiveWarnings } from './archiveWarningState';
 import { stepFailureText } from './pkgPlanText';
 
 export interface ArchiveScanWarningsProps {
@@ -58,7 +58,7 @@ export const ArchiveScanWarnings = ({ pWarnings }: ArchiveScanWarningsProps) => 
                 <span className="app-store-scan-warnings-icon">
                     <VscWarning />
                 </span>
-                <span className="app-store-scan-warnings-title">{t('archive-warnings.header.title', { count: total })}</span>
+                <span className="app-store-scan-warnings-title">{pWarnings?.some(w => w?.archive === MANAGED_SCAN_SUBJECT) ? t('extension-ui.catalog.title', { count: total }) : t('archive-warnings.header.title', { count: total })}</span>
                 {showToggle && (
                     <button type="button" className="app-store-scan-warnings-toggle" onClick={() => setExpanded((prev) => !prev)}>
                         {hiddenCount > 0 ? t('archive-warnings.more.label', { count: hiddenCount }) : t('archive-warnings.less.label')}

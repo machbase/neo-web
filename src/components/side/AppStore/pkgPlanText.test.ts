@@ -12,6 +12,13 @@ import { packageStatus, planPackageChange, type Plan, type PlanPackage, type Pla
 import { andList, blockText, brokenSentence, installedChecks, planChecks, planChanges, statusText, stepFailureText, ver } from './pkgPlanText';
 
 jest.mock('@/api/repository/api', () => ({ getFileList: async () => ({ data: { version: '3.2.0', scripts: {} } }) }));
+jest.mock('@/api/repository/appStore', () => ({
+    ...jest.requireActual('@/api/repository/appStore'),
+    postPackageJob: (tql: string, params: Record<string, string>, current: () => boolean) => {
+        if (!current()) throw new Error('Login session changed.');
+        return jest.requireMock('@/api/repository/machiot').getTqlChart(tql, 'pkg', undefined, params);
+    },
+}));
 jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
 jest.mock('@/api/repository/fileTree', () => ({ deleteFile: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('./pkgLifecycle/fsProbe', () => ({ waitForPkgPopulated: async () => true, waitForPkgInstalled: async () => false }));
@@ -40,9 +47,12 @@ test.each([
     { run: runInstall, command: 'install', requests: 1, details: ['/public/neo-pkg-Media'], raw: 'archive extract reported success but /public/neo-pkg-Media is not there, or could not be checked' },
 ])('localizes the $command check but keeps matching server text and the original log', async ({ run, command, details, raw, requests }) => {
     const tql = (getTqlChart as jest.Mock).mockClear();
-    tql.mockResolvedValue({ data: { success: true, data: { rows: ['done'] } } });
+    const job = { installName: 'neo-pkg-Media', jobId: 'id', generation: 'generation', owner: 'owner' };
+    const marker = { marker: 'neo.job.v1', jobId: job.jobId, generation: job.generation, operation: 'archive-release',
+        result: { ok: true, value: { name: job.installName, version: '3.3.2' } } };
+    tql.mockResolvedValue({ data: { success: true, data: { rows: [JSON.stringify(marker)] } } });
     const result = await run({
-        appName: 'neo-pkg-Media', fullName: 'machbase/neo-pkg-Media', tag: '3.3.2', source: command === 'install' ? 'local' : 'hub', logs: [],
+        ...(command === 'install' && { job }), appName: 'neo-pkg-Media', fullName: 'machbase/neo-pkg-Media', tag: '3.3.2', source: command === 'install' ? 'local' : 'hub', logs: [],
     });
     if (result.ok) throw new Error('Expected a failed package check');
     expect(result.reason).toBe(raw);

@@ -21,7 +21,9 @@ jest.mock('@/utils/UpdateTree', () => ({ TreeFetchDrilling: jest.fn(() => Promis
 jest.mock('@/utils/recentFiles', () => ({ recordRecentFile: jest.fn() }));
 jest.mock('@/api/repository/machiot', () => ({ fetchBlockTimeMinMax: jest.fn() }));
 jest.mock('@/utils/DashboardQueryParser', () => ({
-    DashboardQueryParser: jest.fn(() => [[{ sql: 'SELECT 1' }], [], '']),
+    ...jest.requireActual('@/utils/DashboardQueryParser'),
+
+    parseDashboardSeries: jest.fn(() => ({ slots: [{ origin: { kind: 'block', index: 0 }, visible: true, query: { sql: 'SELECT 1' }, alias: { name: 'first', useQuery: true } }], injection: '' } as any)),
     SqlResDataType: jest.fn(() => 'TIME_VALUE'),
 }));
 jest.mock('@/utils/DashboardChartOptionParser', () => ({ DashboardChartOptionParser: jest.fn(() => ({})) }));

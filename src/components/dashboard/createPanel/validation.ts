@@ -1,3 +1,6 @@
+import { rowReady } from './Block/model';
+import type { DraftKey } from './Block/types';
+import { panelSpec, TAG_INDEPENDENT_PANEL_TYPES } from '@/utils/dashboardTypes/panelSpecs';
 import type { Issue } from '@/utils/domainIssue';
 import { isBaseTimeColumn } from '@/utils/timeFieldColumns';
 import { isJsonTypeColumn } from '@/utils/dashboardJsonValue';
@@ -5,26 +8,28 @@ import { isNumberTypeColumn, isTimeRangeOutOfOrder } from '@/utils/dashboardUtil
 import moment from 'moment';
 import { visibleColumnsForTableType } from '@/utils/dashboardTableKind';
 
+export const tableInputsReady = (keys: DraftKey[]) => keys.every(rowReady);
+
 export type PanelEditorIssue =
     | Issue<'tag-required' | 'missing-time' | 'missing-value', { blockId: string | number }>
     | Issue<'start-before-end'>;
 
 // Panel types that do not depend on tag selection. Values must match ChartTypeList keys in src/utils/constants.ts.
-export const TAG_INDEPENDENT_PANEL_TYPES = ['Video', 'Tql chart'];
+export { TAG_INDEPENDENT_PANEL_TYPES };
 
 const hasSelectedTag = (tag: unknown) => {
     return typeof tag === 'string' && tag.trim() !== '';
 };
 
-export const getFirstMissingTagSelectionBlockId = (panelOption: any) => {
-    if (TAG_INDEPENDENT_PANEL_TYPES.includes(panelOption?.type)) return undefined;
+export const getFirstMissingTagSelectionBlockId = (panelOption: any, keys?: DraftKey[]) => {
+    if (!panelSpec(panelOption?.type)?.blocks) return undefined;
 
     const blockList = Array.isArray(panelOption?.blockList) ? panelOption.blockList : [];
-    const missingBlock = blockList.find((block: any) => {
+    const index = blockList.findIndex((block: any) => {
         return block?.type === 'tag' && !block?.useCustom && !block?.customFullTyping?.use && !hasSelectedTag(block?.tag);
     });
 
-    return missingBlock?.id;
+    return index >= 0 ? keys?.[index]?.rowKey ?? blockList[index]?.id ?? index : undefined;
 };
 
 const hasSelectedTimeField = (block: any) => typeof block?.time === 'string' && block.time.trim() !== '';
@@ -53,18 +58,18 @@ const isStatViewBlock = (block: any) => String(block?.table ?? '').includes('V$'
  * Syntax error`. That names the symptom and not the cause, so the panel looks broken for a reason
  * the user cannot act on.
  */
-export const getFirstMissingTimeFieldBlockId = (panelOption: any) => {
-    if (TAG_INDEPENDENT_PANEL_TYPES.includes(panelOption?.type)) return undefined;
+export const getFirstMissingTimeFieldBlockId = (panelOption: any, keys?: DraftKey[]) => {
+    if (!panelSpec(panelOption?.type)?.blocks) return undefined;
 
     const blockList = Array.isArray(panelOption?.blockList) ? panelOption.blockList : [];
-    const missingBlock = blockList.find((block: any) => {
+    const index = blockList.findIndex((block: any) => {
         // A block that writes its own SQL owns the problem, including the time predicate.
         if (block?.customFullTyping?.use) return false;
         if (isStatViewBlock(block)) return false;
         return hasKnownColumns(block) && !hasSelectedTimeField(block);
     });
 
-    return missingBlock?.id;
+    return index >= 0 ? keys?.[index]?.rowKey ?? blockList[index]?.id ?? index : undefined;
 };
 
 /**
@@ -88,18 +93,18 @@ const valueColumnsOf = (block: any) =>
  * refuse every Gauge / Pie / Liquid fill panel. What is being caught is the case where the picker
  * could not have been filled in, which is the same condition that puts the message in the field.
  */
-export const getFirstMissingValueFieldBlockId = (panelOption: any) => {
-    if (TAG_INDEPENDENT_PANEL_TYPES.includes(panelOption?.type)) return undefined;
+export const getFirstMissingValueFieldBlockId = (panelOption: any, keys?: DraftKey[]) => {
+    if (!panelSpec(panelOption?.type)?.blocks) return undefined;
 
     const blockList = Array.isArray(panelOption?.blockList) ? panelOption.blockList : [];
-    const missingBlock = blockList.find((block: any) => {
+    const index = blockList.findIndex((block: any) => {
         // A block that writes its own SQL names its own columns.
         if (block?.customFullTyping?.use) return false;
         if (isStatViewBlock(block)) return false;
         return hasKnownColumns(block) && valueColumnsOf(block).length === 0;
     });
 
-    return missingBlock?.id;
+    return index >= 0 ? keys?.[index]?.rowKey ?? blockList[index]?.id ?? index : undefined;
 };
 
 /**
@@ -116,12 +121,12 @@ const invalidPanelTimeRange = (panelOption: any) => {
 };
 
 /** Save, preview and apply must stop at the same first block, including a block numbered 0. */
-export function getPanelEditorIssue(panelOption: any): PanelEditorIssue | undefined {
-    const tag = getFirstMissingTagSelectionBlockId(panelOption);
+export function getPanelEditorIssue(panelOption: any, keys?: DraftKey[]): PanelEditorIssue | undefined {
+    const tag = getFirstMissingTagSelectionBlockId(panelOption, keys);
     if (tag != null) return { code: 'tag-required', params: { blockId: tag } };
-    const time = getFirstMissingTimeFieldBlockId(panelOption);
+    const time = getFirstMissingTimeFieldBlockId(panelOption, keys);
     if (time != null) return { code: 'missing-time', params: { blockId: time } };
-    const value = getFirstMissingValueFieldBlockId(panelOption);
+    const value = getFirstMissingValueFieldBlockId(panelOption, keys);
     if (value != null) return { code: 'missing-value', params: { blockId: value } };
     if (invalidPanelTimeRange(panelOption)) return { code: 'start-before-end' };
 }

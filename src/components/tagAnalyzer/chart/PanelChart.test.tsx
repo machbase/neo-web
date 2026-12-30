@@ -11,6 +11,7 @@ const mockDispatchAction = jest.fn();
 const mockSetOption = jest.fn();
 const mockClear = jest.fn();
 let mockReadyOptionCalls: unknown[][] = [];
+let mockChartEvents: Record<string, (params: any) => void> = {};
 const mockChartInstance = {
     dispatchAction: mockDispatchAction,
     setOption: mockSetOption,
@@ -35,10 +36,13 @@ jest.mock('@/components/chart/EChart', () => {
         __esModule: true,
         EChart: function MockEChart({
             onChartReady,
+            onEvents,
         }: {
             onChartReady: (instance: unknown) => void;
+            onEvents?: Record<string, (params: any) => void>;
         }) {
             const onChartReadyRef = React.useRef(onChartReady);
+            mockChartEvents = onEvents ?? {};
 
             React.useEffect(() => {
                 const readyCallStart = mockSetOption.mock.calls.length;
@@ -107,6 +111,7 @@ describe('PanelChart behavior', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockReadyOptionCalls = [];
+        mockChartEvents = {};
         mockChartInstance.containPixel.mockReturnValue(true);
     });
 
@@ -370,5 +375,20 @@ describe('PanelChart behavior', () => {
         fireEvent(chartArea, leftClick);
         expect(leftClick.defaultPrevented).toBe(false);
         expect(onMouseDown).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves fractional navigatorRange edges on slider dataZoom even when mainRange has integer edges', () => {
+        const base = 1796342400000;
+        const props = createProps();
+        props.rangeState = {
+            mainRange: { start: base + 1000, end: base + 4000 },
+            navigatorRange: { start: base + 0.875, end: base + 5000.125 },
+        };
+        render(<PanelChart {...props} />);
+        mockChartEvents.datazoom({ dataZoomId: 'panel-slider-data-zoom', start: 0, end: 100 });
+        expect(handlers.rangeActions.setMainRange).toHaveBeenCalledWith({
+            start: base + 0.875,
+            end: base + 5000.125,
+        });
     });
 });

@@ -14,7 +14,7 @@
 // inside the script via `$.params`, where it is a string value and never code.
 // Keep script bodies constant; if a new value is needed, add a param.
 
-import { getTqlChart } from '@/api/repository/machiot';
+import { requestPackageTql } from '@/extensions/packageSession';
 // The sentinel and the empty-output reason live in `types.ts` WITH `StepResult`,
 // not here: the script source that writes the sentinel (`archiveScript.ts`) and
 // this reader both have to import one spelling of it, and neither may depend on
@@ -90,10 +90,10 @@ function extractReason(data: unknown): string | undefined {
  * @param body   Constant JavaScript source. Must not embed runtime values.
  * @param params Query-string bindings, read inside the script via `$.params`.
  */
-export async function runScript(body: string, params?: Record<string, string>): Promise<StepResult> {
+export async function runScript(body: string, params?: Record<string, string>, session?: string): Promise<StepResult> {
     const tql = `FAKE(once(1))\nSCRIPT("js", {\n${body}\n})\nJSON(rowsFlatten(true))`;
     try {
-        const res: any = await getTqlChart(tql, 'pkg', undefined, params);
+        const res: any = await requestPackageTql(tql, params, session);
         const data = res?.data;
 
         if (data && typeof data === 'object' && data.success) {

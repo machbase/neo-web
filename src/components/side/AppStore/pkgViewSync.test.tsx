@@ -27,12 +27,16 @@ import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
 import { useClosePkgSession, useRevealPkgView, useSelectPkgView } from './pkgViews';
 import { invalidatePkgHtmlCache, probePkgHtml } from './pkgHtml';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { useAuthExpired } from '@/features/tabs/runtime/useAuthExpired';
 import MainContent from '@/components/mainContent/MainContent';
 import OpenFile from '../FileExplorer/OpenFile';
 import { PkgPillBar } from './PkgPillBar';
 import * as lifecycle from '@/features/tabs/runtime/tabLifecycle';
 
 let mockSqlError = false;
+jest.mock('@/api/repository/database', () => ({
+    fetchQuery: async () => ({ svrState: true, svrData: { rows: [[1, 'MACHBASEDB', 'ACTIVE', 'READ_WRITE', 1, 1]] } }),
+}));
 jest.mock('@/components/sql', () => () => {
     if (mockSqlError) throw new Error('failed query');
     return <input aria-label="draft" />;
@@ -48,9 +52,6 @@ jest.mock('@/components/sshkey', () => ({}));
 jest.mock('@/components/bridge/subscriber', () => ({}));
 jest.mock('@/components/database/backup', () => ({}));
 jest.mock('@/components/unknownExtension', () => ({}));
-jest.mock('@/components/side/Camera/cameraPage', () => ({}));
-jest.mock('@/components/side/Camera/Event', () => ({}));
-jest.mock('@/components/side/Camera/serverPage', () => ({}));
 jest.mock('@/components/tql', () => () => null);
 jest.mock('@/components/dashboard', () => () => null);
 jest.mock('@/components/newBoard', () => () => null);
@@ -366,6 +367,7 @@ function Workspace({ onReady }: { onReady: (controls: Controls) => void }) {
     onReady({ store: useTabStoreApi(), overwrite: useExternalOverwrite() });
     const close = useClosePkgSession();
     const location = useLocation();
+    useAuthExpired();
     return <>
         <MainContent />
         <div data-testid="editors">

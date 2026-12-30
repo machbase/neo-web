@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { ChangeEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ChartCommonOptions } from './option/ChartCommonOptions';
 import { CheckCustomChartType, chartTypeConverter, getAvailableChartTypeKeys } from '@/utils/eChartHelper';
-import { buildPanelOptionForType } from '@/utils/dashboardPanelTypeChange';
+import { exactBoardLink, readBoardFilePath } from '@/utils/filePath';
+import type { EditorDraftSession } from './editorSession';
+import { editorFor } from './editorDefinition';
 import { PieOptions } from './option/PieOptions';
 import { LineOptions } from './option/LineOptions';
 import { XAxisOptions } from './option/XAxisOptions';
@@ -14,56 +16,97 @@ import { GaugeOptions } from './option/GaugeOptions';
 import { ChartType, E_CHART_TYPE } from '@/type/eChart';
 import { LiquidfillOptions } from './option/LiquidfillOptions';
 import { TqlOptions } from './option/TqlOptions';
-import { VideoOptions } from './option/VideoOptions';
 import { TextOptions } from './option/TextOptions';
 import { GeomapOptions } from './option/GeomapOptions';
 import { AdvancedScatterOptions } from './option/AdvanceScatter';
 import { ConfirmableSelect } from '@/components/inputs/ConfirmableSelect';
-import { Page } from '@/design-system/components';
-import { getFiles } from '@/api/repository/fileTree';
+import { ChartThemeList } from '@/utils/constants';
+import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
+import { OpenFileBtn } from '@/components/buttons/OpenFileBtn';
+import { Button, Dropdown, Input, Page } from '@/design-system/components';
+import { getRegistryStore } from '@/dashboardRuntime/registryStores';
+import { getExtensions } from '@/extensions/registry';
+
+const optionsByCode = {
+    [E_CHART_TYPE.LINE]: LineOptions, [E_CHART_TYPE.BAR]: BarOptions, [E_CHART_TYPE.SCATTER]: ScatterOptions,
+    [E_CHART_TYPE.PIE]: PieOptions, [E_CHART_TYPE.GAUGE]: GaugeOptions, [E_CHART_TYPE.LIQUID_FILL]: LiquidfillOptions,
+    [E_CHART_TYPE.TEXT]: TextOptions, [E_CHART_TYPE.TQL]: TqlOptions, [E_CHART_TYPE.GEOMAP]: GeomapOptions,
+    [E_CHART_TYPE.ADV_SCATTER]: AdvancedScatterOptions,
+};
 
 interface CreatePanelRightProps {
+    session: EditorDraftSession;
     pPanelOption: any;
     pSetPanelOption: any;
     pType: undefined | 'create' | 'edit';
-    pBoardInfo?: any;
+    onSelectExtension(installName: string, typeId: string): void;
+    extensionOptions?: ReactNode;
+}
+
+function BoardLinkField({ path, onChange }: { path: string; onChange: (value: string) => void }) {
+    const { t } = useTranslation();
+    // Preserve spaces while typing, including the one between two words. Only
+    // typed text uses the SDK's whitespace rule. Existing paths are filenames.
+    const [text, setText] = useState<string>();
+    return <>
+        <Input label={t('extension-ui.linked.label')} fullWidth placeholder="folder/board.dsh" value={text ?? path}
+            data-testid="child-board-path" onBlur={() => setText(undefined)} onChange={event => {
+                const input = event.target.value;
+                setText(input);
+                onChange(readBoardFilePath(input) ?? input);
+            }} />
+        <Page.DpRow style={{ gap: 8 }}>
+            <SelectFileBtn pType="dsh" pCallback={file => {
+                setText(undefined);
+                onChange(exactBoardLink(file));
+            }} />
+            <OpenFileBtn pType="dsh" pFileInfo={{ path: exactBoardLink(path) }} btnHeight="26px" />
+        </Page.DpRow>
+    </>;
 }
 
 const CreatePanelRight = (props: CreatePanelRightProps) => {
     const { t } = useTranslation();
-    const { pPanelOption, pSetPanelOption, pType, pBoardInfo } = props;
-    const [sInstalledPkgs, setInstalledPkgs] = useState<Set<string>>(new Set());
-    const sIsTql = chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.TQL;
-    const sIsVideo = chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.VIDEO;
-    const sUseCommOpt = !(sIsTql || sIsVideo);
+    const { session, pPanelOption, pSetPanelOption, pType, onSelectExtension, extensionOptions } = props;
+    const store = getRegistryStore('main');
+    const registry = useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const entries = useMemo(() => getExtensions('dashboard.panels', registry.snapshot), [registry.snapshot]);
+    const optionKey = (installName: string, typeId: string) => `extension:${installName}:${typeId}`;
+    const labels = new Map(entries.map(({ installName, entry }) => [optionKey(installName, entry.panelType), `${entry.label} (${installName}/${entry.panelType})`]));
+    const editor = editorFor(pPanelOption.type);
+    const isExtension = editor.editor === 'module';
+    const childBoard = typeof pPanelOption.childBoard === 'string' ? pPanelOption.childBoard : '';
+    const builtInType = isExtension ? undefined : chartTypeConverter(pPanelOption.type) as ChartType;
+    const hasXAxis = useXAxis(builtInType);
+    const hasYAxis = useYAxis(builtInType);
+    const selected = isExtension ? optionKey(pPanelOption.extension?.installName, pPanelOption.extension?.typeId) : pPanelOption.type;
+    const sChartTypeOptions = [...getAvailableChartTypeKeys(), ...labels.keys()];
+    if (isExtension && !labels.has(selected)) {
+        sChartTypeOptions.push(selected);
+        labels.set(selected, `${pPanelOption.extension?.installName}/${pPanelOption.extension?.typeId} (unpublished)`);
+    }
 
-    const changeTypeOfSeriesOption = (aEvent: ChangeEvent<HTMLInputElement>) => {
-        const sTypeKey = aEvent.target.value;
-        pSetPanelOption((aPrev: any) => buildPanelOptionForType(aPrev, sTypeKey, pType));
+    const changeTypeOfSeriesOption = (event: ChangeEvent<HTMLInputElement>) => {
+        const key = event.target.value;
+        if (selected === key) return;
+        const item = entries.find(({ installName, entry }) => optionKey(installName, entry.panelType) === key);
+        if (item) {
+            onSelectExtension(item.installName, item.entry.panelType);
+            return;
+        }
+        if (!getAvailableChartTypeKeys().includes(key)) return;
+        session.selectBuiltIn(key, pType);
     };
-    const getHasTrxBlock = useMemo(() => {
-        if (pPanelOption?.transformBlockList?.length > 0) return true;
-        else return false;
-    }, [pPanelOption?.transformBlockList]);
+    const changeHostOption = (field: 'title' | 'theme' | 'childBoard', value: string) => {
+        pSetPanelOption((previous: any) => ({ ...previous, [field]: value || undefined }));
+    };
 
-    useEffect(() => {
-        let isCancelled = false;
-        (async () => {
-            try {
-                const sRes: any = await getFiles('/public/');
-                const sChildren: any[] = sRes?.data?.children ?? sRes?.children ?? [];
-                if (isCancelled) return;
-                setInstalledPkgs(new Set(sChildren.filter((aChild: any) => aChild.isDir).map((aChild: any) => aChild.name)));
-            } catch {
-                if (!isCancelled) setInstalledPkgs(new Set());
-            }
-        })();
-        return () => {
-            isCancelled = true;
-        };
-    }, []);
+    const source = isExtension ? session.builtInDraft : pPanelOption;
+    const getHasTrxBlock = editorFor(source?.type).family !== 'geomap' && !!source?.transformBlockList?.length;
 
-    const sChartTypeOptions = useMemo(() => getAvailableChartTypeKeys(sInstalledPkgs), [sInstalledPkgs]);
+    const Options = builtInType && optionsByCode[builtInType as keyof typeof optionsByCode];
+    const optionProps = { pPanelOption, pSetPanelOption, session };
+    const options = Options && <Options {...optionProps} />;
 
     return (
         <Page style={{ padding: '8px 16px 8px 8px' }}>
@@ -75,51 +118,50 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
                     pFontSize={14}
                     pWidth={'100%'}
                     pBorderRadius={4}
-                    pValue={pPanelOption.type}
+                    pValue={selected}
                     pHeight={30}
                     onChange={(aEvent: any) => changeTypeOfSeriesOption(aEvent)}
                     pOptions={sChartTypeOptions}
-                    pOptionLabels={sChartTypeOptions.map((option) => t(`chart-type-choice.${option}.label`))}
+                    pOptionLabels={sChartTypeOptions.map((option) => labels.get(option) ?? t(`chart-type-choice.${option}.label`))}
                     data-testid="chart-type"
                     menuTestId="dashboard-panel-editor-type-menu"
                     confirmTestId="dashboard-panel-type-confirm"
                 />
-                {sUseCommOpt ? <ChartCommonOptions pPanelOption={pPanelOption} pSetPanelOption={pSetPanelOption} /> : null}
-                {useXAxis(chartTypeConverter(pPanelOption.type) as ChartType) && pPanelOption?.xAxisOptions && (
-                    <XAxisOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
-                )}
-                {useYAxis(chartTypeConverter(pPanelOption.type) as ChartType) && pPanelOption?.yAxisOptions && (
-                    <YAxisOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
-                )}
-                <Page.Divi />
-                {CheckCustomChartType(pPanelOption.type) ? (
-                    <>
-                        {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.GEOMAP ? <GeomapOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                        {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.TEXT ? <TextOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                        {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.TQL ? <TqlOptions /> : null}
-                        {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.ADV_SCATTER ? (
-                            <AdvancedScatterOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
-                        ) : null}
-                        {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.VIDEO ? (
-                            <VideoOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} pBoardInfo={pBoardInfo} />
-                        ) : null}
-                    </>
-                ) : (
-                    <Page.Collapse pTrigger={t('dashboard-chart-options.chart-option.label')} data-testid="chart-options">
+                {registry.status === 'error' && <>
+                    <p role="status">{registry.message}</p>
+                    <Button onClick={() => void store.reload()}>{t('extension-ui.retry.label')}</Button>
+                </>}
+                {isExtension ? <>
+                    <Page.Divi />
+                    <Page.Collapse pTrigger="Panel option" pInitOpen data-testid="panel-option-section">
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.LINE ? <LineOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.BAR ? <BarOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.SCATTER ? (
-                                <ScatterOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
-                            ) : null}
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.PIE ? <PieOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.GAUGE ? <GaugeOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
-                            {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.LIQUID_FILL ? (
-                                <LiquidfillOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
-                            ) : null}
+                            <Input label={t('extension-ui.title.label')} fullWidth value={pPanelOption.title ?? ''} data-testid="title"
+                                onChange={event => changeHostOption('title', event.target.value)} />
+                            <Dropdown.Root label={t('extension-ui.theme.label')} fullWidth value={pPanelOption.theme ?? ''}
+                                options={[{ label: t('extension-ui.default.label'), value: '' }, ...ChartThemeList.map(value => ({ label: value, value }))]}
+                                onChange={(value: string) => changeHostOption('theme', value)}>
+                                <Dropdown.Trigger data-testid="theme" />
+                                <Dropdown.Menu><Dropdown.List /></Dropdown.Menu>
+                            </Dropdown.Root>
+                            <BoardLinkField path={childBoard} onChange={value => changeHostOption('childBoard', value)} />
                         </Page.ContentBlock>
                     </Page.Collapse>
-                )}
+                    {extensionOptions}
+                </> : <>
+                    {editor.editor !== 'query' ? <ChartCommonOptions pPanelOption={pPanelOption} pSetPanelOption={pSetPanelOption} /> : null}
+                    {hasXAxis && pPanelOption?.xAxisOptions && (
+                        <XAxisOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
+                    )}
+                    {hasYAxis && pPanelOption?.yAxisOptions && (
+                        <YAxisOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />
+                    )}
+                    <Page.Divi />
+                    {CheckCustomChartType(pPanelOption.type) ? options : (
+                        <Page.Collapse pTrigger={t('dashboard-chart-options.chart-option.label')} data-testid="chart-options">
+                            <Page.ContentBlock pHoverNone style={{ padding: 0 }}>{options}</Page.ContentBlock>
+                        </Page.Collapse>
+                    )}
+                </>}
             </Page.Body>
         </Page>
     );

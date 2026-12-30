@@ -8,8 +8,8 @@ jest.mock('./api/repository/machiot', () => ({ fetchRollupVersion: jest.fn(), ge
 jest.mock('./PublicRoutes', () => ({ PublicRoutes: () => <div>public view</div> }));
 
 test('updates the public tab title without fetching data again and restores the original title', async () => {
-    (fetchRollupVersion as jest.Mock).mockResolvedValue({ svrState: true });
-    (getRollupTableList as jest.Mock).mockResolvedValue([]);
+    (fetchRollupVersion as jest.Mock).mockResolvedValue('RECENT');
+    (getRollupTableList as jest.Mock).mockResolvedValue({ tables: [], version: 'RECENT', db: 'MACHBASEDB' });
     document.title = 'Machbase Neo';
     const view = render(<PublicApp />);
     try {

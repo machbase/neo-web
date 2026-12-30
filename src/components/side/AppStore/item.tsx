@@ -1,3 +1,4 @@
+import { JobRecovery } from './JobRecovery';
 import { useTranslation } from 'react-i18next';
 import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
@@ -19,7 +20,7 @@ import { useStrayRemove } from './pkgLifecycle/useStrayRemove';
 import { strayDisplayPath } from './pkgLifecycle/strayRemove';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
 import { PkgVersionMenu } from './PkgVersionMenu';
-import { defaultTarget, packageStatus, statusRequest, type PkgStatus, type PlanRequest } from './pkgPlan';
+import { sameRelease, obtainable, defaultTarget, packageStatus, statusRequest, unreadManifest, type PkgStatus, type PlanRequest } from './pkgPlan';
 import { statusText } from './pkgPlanText';
 import { usePlanState } from './usePlanState';
 import { ServiceSummaryChip } from './ServiceSummaryChip';
@@ -106,7 +107,7 @@ const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDis
     );
 };
 
-export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
+export const AppItem = ({ pItem, refresh, onPlan }: { refresh?: (removed?: string) => void; pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
     const { t } = useTranslation();
     const isInstalled = !!pItem?.installed_frontend;
     const sServerVersion = useRecoilValue(gServerVersion);
@@ -133,7 +134,9 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
         [pItem?.versions, sServerVersion, installedVersion, isHubUsable]
     );
 
-    const hasUpdate = isInstalled && !!eligibility.defaultUpdate;
+    const canRetry = installedVersion && pItem.installed_unpublished &&
+        pItem.versions?.some(v => sameRelease(v.version, installedVersion) && obtainable(v, sCatalogStatus.mode));
+    const hasUpdate = isInstalled && !unreadManifest(pItem.installed_invalid) && !!eligibility.defaultUpdate;
     const canInstall = !!eligibility.defaultInstall; // false when every version is ineligible
 
     // In experiment mode the version menu carries a free-form "Other version…"
@@ -180,9 +183,9 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     const removeStrayDir = useStrayRemove(showStrayRemoveNotice);
     const [sRemoving, setRemoving] = useState<boolean>(false);
 
-    const busyCmd = sBusy[pItem?.name] ?? null;
-    const isBusy = busyCmd !== null;
-    const health = sHealth[pItem?.name];
+    const busyCmd = Object.prototype.hasOwnProperty.call(sBusy, pItem.name) ? sBusy[pItem.name]?.command ?? null : null;
+    const isBusy = busyCmd !== null || !!pItem.pendingJob;
+    const health = Object.prototype.hasOwnProperty.call(sHealth, pItem.name) ? sHealth[pItem.name] : undefined;
     const isReachable = !!health?.reachable;
     const isRunning = !!health?.running;
 
@@ -195,11 +198,12 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     const isUnmanaged = pItem?.installed_packageService?.managed === false;
     // A theme package has no service to start or stop: chosen per browser in Settings → Theme.
     const isTheme = !!pItem?.installed_theme;
-    const showRunSwitch = sIsAdmin && isInstalled && !isUnmanaged && !isTheme;
+    const canChange = sIsAdmin && !pItem.pendingJob;
+    const showRunSwitch = canChange && isInstalled && !isUnmanaged && !isTheme;
     // One button a card (#1610). An update that can only be refused (it would break a package
     // that uses this one) is not offered — the status line says why (issue #1587).
     const isUpdateBlocked = status.level === 'mute' && status.code === 'updateBlocked';
-    const action = !sIsAdmin ? null : !isInstalled ? 'install' : statusFix && statusWords.fix ? 'fix' : hasUpdate && !isUpdateBlocked ? 'update' : 'more';
+    const action = !canChange ? null : !isInstalled ? 'install' : canRetry ? 'retry' : statusFix && statusWords.fix ? 'fix' : hasUpdate && !isUpdateBlocked ? 'update' : 'more';
     const isWorking = isBusy && busyCmd !== 'start' && busyCmd !== 'stop';
 
     // issue #1587 — install/update/uninstall go through the plan window, which lists
@@ -243,7 +247,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
 
     // the reason itself → the window it is about, where the whole why is (issue #1587):
     // an installed card opens the app when clicked, so this is the way to it
-    const reasonRequest = sIsAdmin && !pItem?.stray && pItem?.name ? statusRequest(status, pItem.name) : undefined;
+    const reasonRequest = canChange && !pItem?.stray && pItem?.name ? statusRequest(status, pItem.name) : undefined;
     const handleReason = (e: React.MouseEvent | React.KeyboardEvent) => {
         e.stopPropagation();
         if (isBusy || !reasonRequest) return;
@@ -416,6 +420,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         {isInstalled && isUnmanaged && <ServiceSummaryChip summary={health?.serviceSummary} pkgName={pItem?.name ?? ''} />}
                     </div>
                 </div>
+                {sIsAdmin && pItem.pendingJob && <JobRecovery key={'corrupt' in pItem.pendingJob ? pItem.pendingJob.fingerprint : pItem.pendingJob.owner} job={pItem.pendingJob} refresh={refresh} />}
                 {/* issue #1587 — the status takes the description's place: on a card with
                     something wrong, why matters more than what the package is. "Also
                     installs X" is not something wrong: the description stays, and that
@@ -489,6 +494,16 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                             ) : (
                                 <TextAction label={t('app-card.install.label')} onClick={(e) => e.stopPropagation()} loading={isWorking} disabled />
                             ))}
+                        {action === 'retry' && installedVersion && (
+                            <SplitAction
+                                label={t('extension-ui.retry.label') + ' v' + stripVPrefix(installedVersion)}
+                                onPrimary={() => onPlan({ kind: 'update', name: pItem.name, version: installedVersion, retryPublication: true })}
+                                onToggle={handleToggleMenu}
+                                loading={isWorking}
+                                disabled={isBusy}
+                                accent
+                            />
+                        )}
                         {action === 'fix' && (
                             <SplitAction label={statusWords.fix as string} onPrimary={handleFix} onToggle={handleToggleMenu} loading={isWorking} disabled={isBusy} accent />
                         )}
@@ -499,7 +514,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     </div>
                 </div>
             </div>
-            {menuPos && (
+            {canChange && menuPos && (
                 <PkgVersionMenu
                     isOpen={true}
                     position={menuPos}
@@ -509,7 +524,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     card={pItem}
                     rows={eligibility.rows}
                     onPick={handleSelectVersion}
-                    canUninstall={sIsAdmin && isInstalled}
+                    canUninstall={canChange && isInstalled}
                     isBusy={isBusy}
                     onClose={() => setMenuPos(null)}
                 />
@@ -518,7 +533,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     );
 };
 
-export const AppList = ({ pList, pStatus, onPlan }: { pList: APP_INFO[] | string[]; pStatus: PKG_STATUS; onPlan: (request: PlanRequest, card: APP_INFO) => void }) => {
+export const AppList = ({ pList, pStatus, refresh, onPlan }: { refresh?: (removed?: string) => void; pList: APP_INFO[] | string[]; pStatus: PKG_STATUS; onPlan: (request: PlanRequest, card: APP_INFO) => void }) => {
     const sSelectedAppName = useTabSelector<string | undefined>(({ tabById, activeTabId }) => {
         const selected = tabById[activeTabId]?.payload;
         if (selected?.kind === APP_STORE_TAB_TYPE) return selected.page.app.name;
@@ -643,7 +658,7 @@ export const AppList = ({ pList, pStatus, onPlan }: { pList: APP_INFO[] | string
                                 : `${isOpen ? 'app-store-row--open' : ''}${isSelected ? ' app-store-row--selected' : ''}`.trim() || undefined
                         }
                     >
-                        <AppItem pItem={aItem} onPlan={(request) => onPlan(request, aItem)} />
+                        <AppItem pItem={aItem} refresh={refresh} onPlan={(request) => onPlan(request, aItem)} />
                     </div>
                 );
             })}

@@ -12,7 +12,7 @@ export type UseBoardFileSaveOptions = {
 export const useBoardFileSave = (options?: UseBoardFileSaveOptions) => {
     const onSaveFailedRef = useRef(options?.onSaveFailed);
     onSaveFailedRef.current = options?.onSaveFailed;
-    const { getBoards: getSaveBoards, getSessionRevision } = useReadTabsTransaction();
+    const { getBoards: getSaveBoards, getTabMeta, getSessionRevision } = useReadTabsTransaction();
     const { updateBoards } = useTabRuntimeCommands();
     return useCallback(async (board: any): Promise<boolean> => {
         if (!board.path) return true;
@@ -22,7 +22,7 @@ export const useBoardFileSave = (options?: UseBoardFileSaveOptions) => {
             const success = await saveBoardFile({
                 board,
                 sessionRevision: expectedSession,
-                getSaveBoards,
+                getSaveBoards, getRemountRevision: id => getTabMeta(id)?.remountRevision,
                 onSuccess: (submitted, context) => updateBoards(boards => applyFileSaveResult(boards, board, board.type, submitted, context.observation)),
                 onRead: (loaded, observation) => updateBoards(boards => applyFileReadResult(boards, loaded, observation)),
                 onUncertain: (target = board) => updateBoards(boards => invalidateFileSaveResult(boards, target)),
@@ -33,5 +33,5 @@ export const useBoardFileSave = (options?: UseBoardFileSaveOptions) => {
             if (expectedSession === getTabSessionRevision()) onSaveFailedRef.current?.();
             return false;
         }
-    }, [getSaveBoards, getSessionRevision, updateBoards]);
+    }, [getSaveBoards, getTabMeta, getSessionRevision, updateBoards]);
 };

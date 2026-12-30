@@ -35,6 +35,8 @@ type Manifest = { name: string; version: string; neoDependencies?: Record<string
 /** The server: what is unpacked under /public/, the archives next to it, and every request that would install something. */
 const mockServer = {
     installed: new Map<string, Manifest>(),
+    staged: new Map<string, Manifest>(),
+    registered: new Set<string>(),
     archives: [] as Manifest[],
     requests: [] as string[],
     experiment: false,
@@ -53,6 +55,65 @@ const rows = (...lines: string[]) => ({ data: { success: true, data: { rows: lin
 /** What a command of the server's shell answers: what it printed, then its exit code. */
 const ran = (exit: number, ...said: string[]) => rows('> repl', ...said, `__PKG_EXIT__${exit}`);
 const mockTql = async (tql: string, params?: Record<string, string>) => {
+    if (tql.includes('managed-packages.v1')) {
+        const registryNames = [...mockServer.registered];
+        const records = registryNames.map(name => ({ name, job: null, unpublished: false }));
+        return rows(JSON.stringify({ marker: 'managed-packages.v1', records, registryNames, retries: [] }));
+    }
+    if (params?.path?.endsWith('/package.json')) {
+        const name = params.path.split('/')[3];
+        const manifest = mockServer.installed.get(name);
+        const result = mockServer.unreadable.has(name) ? { status: 'error', reason: 'disk error' } : manifest ? { status: 'ok', manifest } : { status: 'missing' };
+        return rows(JSON.stringify({ path: params.path, result }));
+    }
+    if (params?.operation) {
+        const { name, operation, generation, jobId } = params;
+        const reply = (value: unknown, reason?: string) =>
+            rows(JSON.stringify({ marker: 'neo.job.v1', jobId, generation, operation, result: reason ? { ok: false, reason } : { ok: true, value } }));
+        switch (operation) {
+            case 'hub-release': {
+                const repo = params.repo.split('/')[1];
+                mockServer.requests.push(`github ${repo}@${params.tag}`);
+                const manifest = releases.get(`${repo}@${params.tag}`);
+                if (!manifest) return reply(null, 'Clone failed: could not resolve host');
+                if (params.deferMerge) mockServer.staged.set(jobId, manifest);
+                else mockServer.installed.set(name, manifest);
+                return reply({ manifest, targets: [] });
+            }
+            case 'archive-release': {
+                mockServer.requests.push(`archive ${name}@${params.version}`);
+                const archive = mockServer.archives.find((a) => a.name === name && a.version === params.version);
+                if (!archive) return reply(null, 'no matching archive');
+                if (params.deferMerge) mockServer.staged.set(jobId, archive);
+                else mockServer.installed.set(name, archive);
+                return reply(archive);
+            }
+            case 'merge-release': {
+                const staged = mockServer.staged.get(jobId);
+                if (!staged) return reply(null, 'Missing staged release');
+                mockServer.installed.set(name, staged);
+                mockServer.staged.delete(jobId);
+                return reply(null);
+            }
+            case 'delete-package':
+                await mockServer.removing;
+                mockServer.requests.push(`remove ${name}`);
+                mockServer.installed.delete(name);
+                return reply(null);
+            case 'verify-removal': return mockServer.installed.has(name) ? reply(null, 'Package remains') : reply('');
+            case 'finish':
+                if (params.expectedKind === 'uninstall') {
+                    if (mockServer.installed.has(name)) return reply({ outcome: 'failed', reason: 'Package remains', needsRecovery: true });
+                    return reply({ stage: 'uninstall-confirmed', outcome: 'succeeded', reason: '', gone: true });
+                }
+                return reply({ outcome: params.outcome, reason: params.reason });
+            case 'unpublish': return reply('missing');
+            case 'delete-registration': return reply(false);
+            case 'admit':
+            case 'delete-assets': return reply(null);
+            default: throw new Error(`Unexpected operation: ${operation}`);
+        }
+    }
     const argv: string[] = JSON.parse(/process\.exec\.apply\(process,(\[.*?\])\)/.exec(params?.code ?? '')?.[1] ?? '[]');
     if (argv[1] === 'copy') {
         const [, repo, tag] = /github\.com\/machbase\/([\w-]+)@(.+)/.exec(argv[argv.length - 2]) ?? [];
@@ -87,11 +148,21 @@ const mockTql = async (tql: string, params?: Record<string, string>) => {
             minServer: a.minServerVersion,
             neoDependencies: a.neoDependencies,
         }));
-        return rows(JSON.stringify({ archives, installedIcons: {}, installedNames: Object.fromEntries(had.map(([dir, m]) => [dir, m.name])) }));
+        const readable = had.filter(([dir]) => !mockServer.unreadable.has(dir));
+        const installedNames = Object.fromEntries(readable.map(([dir, m]) => [dir, m.name]));
+        const installedDirs = Object.fromEntries(readable.map(([dir, { name, version }]) => [dir, { name, version, git: false }]));
+        return rows(JSON.stringify({ archives, installedIcons: {}, installedNames, installedDirs }));
     }
     return rows('ok');
 };
 
+jest.mock('@/api/repository/appStore', () => ({
+    ...jest.requireActual('@/api/repository/appStore'),
+    postPackageJob: (tql: string, params: Record<string, string>, current: () => boolean) => {
+        if (!current()) throw new Error('Login session changed.');
+        return jest.requireMock('@/api/repository/machiot').getTqlChart(tql, 'pkg', undefined, params);
+    },
+}));
 jest.mock('@/api/repository/machiot', () => ({
     ...jest.requireActual('@/api/repository/machiot'),
     getTqlChart: jest.fn((tql: string, _type: string, _x: unknown, params?: Record<string, string>) => mockTql(tql, params)),
@@ -149,6 +220,8 @@ const hub = { entries: [] as unknown[], hold: false };
 beforeEach(() => {
     localStorage.clear();
     mockServer.installed.clear();
+    mockServer.staged.clear();
+    mockServer.registered.clear();
     Object.assign(mockServer, { archives: [], requests: [], experiment: false, scanning: undefined, removing: undefined, listingFails: false, unreadable: new Set() });
     asked = [];
     releases.clear();
@@ -703,6 +776,22 @@ test('an old scan that ends after a newer one changes nothing', async () => {
 });
 
 describe('what the server has could not be read', () => {
+    test('the offline notes card keeps management after a single failed file request', async () => {
+        mockServer.installed.set('notes', { name: 'notes', version: '1.0.0' });
+        mockServer.registered.add('notes');
+        (getFileList as jest.Mock).mockResolvedValueOnce(REFUSED);
+        hub.hold = true;
+        await openPanel('notes');
+        await hubAsked(1);
+        await hubEnds(1, Error('offline'));
+        expect(card('notes').getByText('1.0.0')).toBeInTheDocument();
+        expect(card('notes').getByTestId('package-status')).toBeInTheDocument();
+        expect(card('notes').queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
+        await askUninstall('notes');
+        expect(dialog().getByRole('button', { name: 'Uninstall' })).toBeEnabled();
+        expect(mockServer.requests).toEqual([]);
+    });
+
     test('a failed Refresh keeps the list, says so, and the next one takes it back', async () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openPanel('neo-pkg-media');

@@ -1,3 +1,4 @@
+import { browserBoardRoute } from '@/utils/boardRoute';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { executeReLogin, notifySessionExpired } from '@/api/core';
 import { isImage } from '../../utils';
@@ -38,7 +39,7 @@ request.interceptors.request.use(
         const lastSegment = pathSegments[pathSegments.length - 1] || '';
         const lastDot = lastSegment.lastIndexOf('.');
         const lastExt = lastDot !== -1 ? lastSegment.slice(lastDot + 1).toLowerCase() : '';
-        const sViewMode = window.location.pathname.includes('/web/ui/view') || window.location.pathname.includes('/web/ui/board');
+        const sViewMode = ['view', 'board'].includes(browserBoardRoute(window.location.pathname).kind);
         // const sDshFetch = config.url.includes('/api/tql/dsh');
         const sDshFetch = config.url.match(/\/api\/tql\/dsh$/gm);
         // const sTazFetch = config.url.includes('/api/tql/taz');

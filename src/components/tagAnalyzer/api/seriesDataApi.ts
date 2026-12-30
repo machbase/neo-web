@@ -1,6 +1,8 @@
+import { CanceledError } from 'axios';
 import { TableMetadataLocalError } from './tableMetadataApi';
 import { validateSeriesSchema } from './seriesSchemaValidation';
 import { SeriesSchemaError, SeriesRangeLocalError, SeriesMetadataLocalError, type SeriesMetadataErrorInfo, type SeriesSchemaErrorInfo, type SeriesQueryErrorInfo } from './seriesSchemaError';
+import { getRequestSession } from '@/api/core/requestSession';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { qualifyThreePart } from '@/utils/qualifiedTableName';
@@ -551,7 +553,11 @@ async function fetchSeriesFullRange(
     // be read through its statistics view, and the catalogue is filled by an async probe. This
     // runs from a mount effect, so without the await the first request of a page load asks an
     // empty list — and a mounted table then gets a `V$<TABLE>_STAT` query that does not exist.
+    const session = getRequestSession();
     await ensureCurrentDatabase();
+    // A range must have real bounds. Use the caller's normal cancellation
+    // path instead of inventing an empty interval for a superseded login.
+    if (session !== getRequestSession()) throw new CanceledError('Login session changed.');
     if (hasMixedXAxisValueKinds(seriesList)) {
         throw new SeriesRangeLocalError(
             'Numeric basetime and datetime series cannot be mixed in one panel.', { key: 'mixed-axis' },
@@ -589,6 +595,7 @@ async function fetchSeriesFullRange(
                 'table',
             );
             const schema = await schemas[index];
+            if (session !== getRequestSession()) break;
             if (!schema.columns) throw schema.error;
             const columns: ValidatedPanelSeriesSourceColumns = schema.columns;
             const usesNumericTime: boolean =
@@ -604,6 +611,7 @@ async function fetchSeriesFullRange(
                 rangeRequests.set(
                     requestKey,
                     fetchSingleSeriesRange(
+                        session,
                         usesNumericTime,
                         sqlQueries,
                         // Only the view has something to fall back *from*. Where the scan was
@@ -617,7 +625,7 @@ async function fetchSeriesFullRange(
                               )
                             : undefined,
                     ).catch((error: unknown) =>
-                        reportSeriesError(series, error)),
+                        session === getRequestSession() ? reportSeriesError(series, error) : undefined),
                 );
             }
         } catch (error) {
@@ -628,6 +636,7 @@ async function fetchSeriesFullRange(
     const ranges: AxisRange[] = (
         await Promise.all(rangeRequests.values())
     ).filter((range): range is AxisRange => range !== undefined);
+    if (session !== getRequestSession()) throw new CanceledError('Login session changed.');
     if (ranges.length === 0) {
         throw errors[0] ?? new SeriesRangeLocalError('Cannot resolve a full range because no series has a usable data range.', { key: 'unusable' });
     }
@@ -668,26 +677,28 @@ function isSeriesRangeAnswer(error: unknown): boolean {
  * a closed set this module owns, rather than by a list of engine error codes, which is not.
  */
 async function fetchSingleSeriesRange(
+    session: number,
     usesNumericTime: boolean,
     sqlQueries: SeriesFullRangeSqlQueries,
     buildSourceTableQueries?: () => SeriesFullRangeSqlQueries,
 ): Promise<AxisRange> {
     try {
-        return await resolveSeriesRange(usesNumericTime, sqlQueries);
+        return await resolveSeriesRange(session, usesNumericTime, sqlQueries);
     } catch (error: unknown) {
-        if (!buildSourceTableQueries || isSeriesRangeAnswer(error)) {
+        if (session !== getRequestSession() || !buildSourceTableQueries || isSeriesRangeAnswer(error)) {
             throw error;
         }
-        return resolveSeriesRange(usesNumericTime, buildSourceTableQueries());
+        return resolveSeriesRange(session, usesNumericTime, buildSourceTableQueries());
     }
 }
 
 async function resolveSeriesRange(
+    session: number,
     usesNumericTime: boolean,
     sqlQueries: SeriesFullRangeSqlQueries,
 ): Promise<AxisRange> {
     const responses: QueryResponse[] = await Promise.all(
-        sqlQueries.map(fetchSeriesRangeResponse),
+        sqlQueries.map(sql => fetchSeriesRangeResponse(sql, session)),
     );
     const divisor: number = usesNumericTime
         ? 1
@@ -725,9 +736,9 @@ async function resolveSeriesRange(
     return fullRange;
 }
 
-async function fetchSeriesRangeResponse(sql: string): Promise<QueryResponse> {
+async function fetchSeriesRangeResponse(sql: string, session: number): Promise<QueryResponse> {
     return parseQueryResponse(
-        await requestSqlQuery(sql),
+        await requestSqlQuery(sql, undefined, session),
         RANGE_REQUEST_FAILED_MESSAGE,
         MALFORMED_RANGE_MESSAGE,
     );

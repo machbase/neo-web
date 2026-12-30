@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { syncHostLanguage } from '@/extensions/host/language';
 import { DEFAULT_LANGUAGE, getLanguage, LANGUAGE_KEY } from './languages';
 import en from './locales/en.json';
 import ko from './locales/ko.json';
@@ -80,6 +81,7 @@ export async function selectLanguage(code: string) {
 }
 
 function updateDocument(code: string) {
+    syncHostLanguage(code);
     document.documentElement.lang = getLanguage(code)?.htmlLang ?? code;
 }
 

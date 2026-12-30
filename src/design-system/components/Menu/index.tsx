@@ -1,5 +1,6 @@
 import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { FOCUSABLE } from '../../hooks/focusable';
 import styles from './index.module.scss';
 
 // Context for sharing menu state
@@ -238,11 +239,14 @@ interface MenuItemProps {
 }
 
 const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, className, rightIcon, restoreTriggerFocusOnKeyboardSelect = false, 'data-testid': testId, 'aria-pressed': ariaPressed, 'aria-current': ariaCurrent, title }: MenuItemProps) => {
-    const { setIsOpen } = useMenuContext();
+    const { setIsOpen, triggerRef } = useMenuContext();
     const focusTrigger = useFocusTrigger();
 
     const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
         if (disabled) return;
+        // The item disappears on selection. A dialog opened by onClick should remember the trigger.
+        const trigger = triggerRef.current;
+        (trigger?.querySelector<HTMLElement>(FOCUSABLE) ?? trigger)?.focus({ preventScroll: true });
         onClick?.();
         if (restoreTriggerFocusOnKeyboardSelect && event.detail === 0) focusTrigger();
         setIsOpen(false);
@@ -265,7 +269,7 @@ const MenuDivider = () => {
 };
 
 // Export compound component
-export const Menu = {
+const Menu = {
     Root: MenuRoot,
     Trigger: MenuTrigger,
     Content: MenuContent,
@@ -273,3 +277,5 @@ export const Menu = {
     Divider: MenuDivider,
     useFocusTrigger,
 };
+
+export { Menu };

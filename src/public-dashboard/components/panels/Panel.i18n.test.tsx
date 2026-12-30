@@ -2,9 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import i18n from '@/i18n';
 import Panel from './Panel';
 
-jest.mock('./chart/LineChart', () => ({ __esModule: true, default: () => <div>chart</div> }));
-jest.mock('./PanelHeader', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/dashboard/panels/video/VideoPanel', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/dashboard/panelTypes/chartPipeline/PanelQueryController', () => ({ __esModule: true, default: () => <div>chart</div> }));
 jest.mock('@/components/dashboard/AutoRefreshControl', () => ({ __esModule: true, default: ({ pTitle, pValue, pOnChange }: any) => <button title={pTitle} onClick={() => pOnChange('5 seconds')}>{pValue}</button> }));
 
 test('translates the refresh title without changing the saved interval', async () => {
@@ -19,3 +17,5 @@ test('translates the refresh title without changing the saved interval', async (
         expect(change).not.toHaveBeenCalled();
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
+
+jest.mock('mermaid', () => ({ initialize: jest.fn(), run: jest.fn() }));

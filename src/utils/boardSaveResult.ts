@@ -1,5 +1,6 @@
-import {captureFileObservation, stampFileSnapshot, type FileObservation} from '@/api/repository/fileWriteQueue';
-import { createNoBaseline, createUnconfirmedBaseline } from '@/features/tabs/core/unions';
+import { dashboardConflict, captureFileObservation, stampFileSnapshot, type FileObservation } from '@/api/repository/fileWriteQueue';
+import { detachFile } from '@/features/tabs/runtime/panelDialog';
+import { createUnconfirmedBaseline } from '@/features/tabs/core/unions';
 import { encodeDsh } from '@/features/tabs/codecs/dshCodec';
 import { encodeWrkCells } from '@/features/tabs/codecs/wrkCodec';
 import { isBoardContentSaved } from './boardSaveStatus';
@@ -52,16 +53,28 @@ export const applyBoardSaveResult = <T extends { code: any; savedCode: any }>(
  * Contents, tab identity and unrelated files are never replaced here. */
 export const applyFileSaveResult = <T extends { id: string; code: any; savedCode: any; name?: string; path?: string }>(
     boards: T[], target: { path: string; name: string }, fileType: string, submitted: any, observation = captureFileObservation(),
-): T[] => boards.map(board => isTabOnFile(board, target, true) ? stampFileSnapshot(applyBoardSaveResult(board, fileType, submitted), board.path! + board.name!, observation) : board);
+): T[] => boards.map(board => {
+    if (!isTabOnFile(board, target, true)) return board;
+    const next = applyBoardSaveResult(board, fileType, submitted);
+    const peer = fileType === 'dsh' && observation.writerId !== undefined && observation.writerId !== board.id;
+    return stampFileSnapshot(next, board.path! + board.name!, peer ? { ...observation, conflict: true } : observation);
+});
+
+export type FileReadObservation = FileObservation & { requiresConfirmedBaseline?: true };
 
 /** The loader already computed the file's baseline, including compatibility formats.
  * A read never changes current contents, tab identity or editor metadata. */
 export const applyFileReadResult = <T extends { id: string; code: any; savedCode: any; name?: string; path?: string }>(
-    boards: T[], loaded: any, observation = captureFileObservation(),
+    boards: T[], loaded: any, observation: FileReadObservation = captureFileObservation(),
 ): T[] => boards.map(board => {
     if (!isTabOnFile(board, loaded, true)) return board;
     const current = board.savedCode === loaded.savedCode ? board : { ...board, savedCode: loaded.savedCode };
-    return stampFileSnapshot(current, board.path! + board.name!, observation);
+    const original = board as T & { type?: string; savedBaseline?: { status: string; conflict?: true } };
+    const mismatch = original.type === 'dsh' && (original.savedBaseline?.conflict || original.savedBaseline?.status === 'unconfirmed' ||
+        (original.savedBaseline?.status === 'confirmed'
+            ? observation.writerId !== board.id && board.savedCode !== loaded.savedCode
+            : observation.requiresConfirmedBaseline));
+    return stampFileSnapshot(current, board.path! + board.name!, mismatch ? { ...observation, conflict: true } : observation);
 });
 
 /** A lost response cannot confirm the old baseline: the server may already have written the file. */
@@ -69,10 +82,6 @@ export const invalidateFileSaveResult = <T extends { name?: string; path?: strin
     boards: T[], target: { path: string; name: string },
 ): T[] => boards.map(board => isTabOnFile(board, target, true)
     ? { ...board, savedCode: false, savedBaseline: createUnconfirmedBaseline() } : board);
-
-function detachFile<T extends { path: string; savedCode: unknown }>(board: T): T {
-    return { ...board, path: '', savedCode: false, savedBaseline: createNoBaseline() };
-}
 
 // A personal file must not claim the example again, even after a later detach.
 export function clearLinkedTemplate<T extends { path: string; template?: unknown; templateKey?: string; _CHEAT_SHEET?: boolean }>(board: T): T {
@@ -102,11 +111,15 @@ export const applySaveAsResult = <T extends {id: string; name: string; path: str
         fileType: string; submitted: any; sourceIsCurrent: boolean; confirmed: boolean;
         observation?: FileObservation;
         previousBoards?: ReadonlyMap<string, any>;
+        hasDirtyPanel?: (id: string) => boolean;
         isSaving: (board: T) => boolean;
     },
 ): T[] => {
     const {owner, target, fileType, submitted, sourceIsCurrent, confirmed, previousBoards, isSaving, observation = captureFileObservation()} = options;
+    // Protect the destination even if the writer has since closed or another save is in flight.
+    const protectedDestinations = boards.filter(board => board.id !== owner.id && options.hasDirtyPanel?.(board.id) && isTabOnFile(board, target));
     const destinationIsSaving = boards.some(board => board.id !== owner.id && isTabOnFile(board, target, true) && isSaving(board));
+    if (protectedDestinations.length) boards = boards.map(board => protectedDestinations.includes(board) ? detachFile(board) : board);
     if (destinationIsSaving) {
         return applyFileSaveResult(boards, target, fileType, submitted, observation).map(board =>
             board.id === owner.id && sourceIsCurrent && isTabOnFile(board, target, true)
@@ -129,20 +142,24 @@ export const applySaveAsResult = <T extends {id: string; name: string; path: str
 /** Publish only the file binding. Editing state, IDs and new draft tabs survive. */
 export const applyFileMoveResult = <T extends {path: string; name: string; savedCode: any}>(
     boards: T[], destination: (path: string) => string | null | undefined, observation = captureFileObservation(),
+    versionBeforeMutation?: (path: string) => number,
 ): T[] => boards.map(board => {
     if (!board.path) return board;
     const target = destination(board.path + board.name);
     if (target === undefined) return board;
     if (target === null) return detachFile(board);
+    const source = board.path + board.name;
+    const conflict = dashboardConflict(board, source, versionBeforeMutation?.(source));
     const separator = target.lastIndexOf('/');
-    return stampFileSnapshot({...board, path: target.slice(0, separator + 1), name: target.slice(separator + 1)}, target, observation);
+    return stampFileSnapshot({...board, path: target.slice(0, separator + 1), name: target.slice(separator + 1)}, target, conflict ? { ...observation, conflict: true } : observation);
 });
 
 /** A confirmed deletion closes clean proven aliases. Edited or unproven
  * editors keep their content as drafts through the existing move binding rules. */
 export const applyFileDeleteResult = <T extends {path: string; name: string; savedCode: any}>(
     boards: T[], relation: (path: string) => 'same' | 'different' | 'unknown',
+    dirty: (board: T) => boolean = () => false,
 ): T[] => applyFileMoveResult(
-    boards.filter(board => !board.path || relation(board.path + board.name) !== 'same' || !isBoardContentSaved(board)),
+    boards.filter(board => !board.path || relation(board.path + board.name) !== 'same' || dirty(board) || !isBoardContentSaved(board)),
     path => relation(path) === 'different' ? undefined : null,
 );

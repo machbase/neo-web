@@ -1,3 +1,5 @@
+import { createNoBaseline, createTemplateBaseline, createUnconfirmedBaseline } from '@/features/tabs/core';
+import { captureFileObservation, stampFileSnapshot } from '@/api/repository/fileWriteQueue';
 import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import { applyBoardSaveResult, applyFileReadResult, applyFileSaveResult, applySaveAsResult, getBoardSaveData, hasBoardContentChanged, invalidateFileSaveResult } from './boardSaveResult';
 
@@ -166,3 +168,26 @@ it.each(['sql', 'wrk', 'dsh', 'taz'])('%s marks an unknown write dirty without r
     expect(unknown).toEqual({...board, savedCode: false, savedBaseline: {status: 'unconfirmed'}}); expect(isBoardSaved(unknown)).toBe(false);
     expect(untouched).toBe(neighbour);
 });
+
+it('preserves an existing conflict even when readback matches, without leaking it to a matching peer', () => {
+    const file = { path: '/review/', name: 'same.dsh' };
+    const opened = stampFileSnapshot({ ...file, id: 'a', type: 'dsh', code: '', savedCode: 'OLD', dashboard: { title: 'NEW' } }, file.path + file.name);
+    const conflicted = { ...opened, id: 'b', savedBaseline: { ...opened.savedBaseline, conflict: true as const } };
+    const different = stampFileSnapshot({ ...opened, id: 'c', savedCode: 'OTHER' }, file.path + file.name);
+    const result = applyFileReadResult([opened, conflicted, different], opened);
+    expect(result.map(tab => !!tab.savedBaseline.conflict)).toEqual([false, true, true]);
+    expect(result.every(tab => tab.dashboard === opened.dashboard)).toBe(true);
+});
+
+it.each([createUnconfirmedBaseline(), createNoBaseline(), createTemplateBaseline('TEMPLATE'), undefined])(
+    'background reads preserve the dashboard guard for %j', savedBaseline => {
+        const file = { id: 'tab', path: '/', name: 'auto.dsh', type: 'dsh', code: '', savedCode: false, dashboard: { title: 'DRAFT' },
+            ...(savedBaseline && { savedBaseline }) };
+        const loaded = { ...file, savedCode: 'DISK' };
+        const [read] = applyFileReadResult([file], loaded);
+        expect(read).toMatchObject({ savedCode: 'DISK', dashboard: file.dashboard, savedBaseline: { status: 'confirmed' } });
+        if (savedBaseline?.status === 'unconfirmed') expect(read.savedBaseline).toHaveProperty('conflict', true);
+        else expect(read.savedBaseline).not.toHaveProperty('conflict');
+        expect(applyFileReadResult([file], loaded, { ...captureFileObservation(), requiresConfirmedBaseline: true })[0])
+            .toMatchObject({ savedBaseline: { conflict: true } });
+    });

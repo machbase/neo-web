@@ -302,21 +302,7 @@ export const DB_NUMBER_TYPE = ['SHORT', 'INTEGER', 'LONG', 'FLOAT', 'DOUBLE', 'U
 
 // dashboard e-chart setting value
 // export type SeriesType = 'line' | 'bar' | 'scatter' | 'pie' | 'radar' | 'candlestick' | 'heatmap' | 'sankey' | 'gauge' | 'liquidFill' | 'wordCloud';
-export const ChartTypeList = [
-    { key: 'Line', value: 'line' },
-    { key: 'Bar', value: 'bar' },
-    { key: 'Scatter', value: 'scatter' },
-    { key: 'Adv scatter', value: 'advScatter' },
-    { key: 'Gauge', value: 'gauge' },
-    { key: 'Pie', value: 'pie' },
-    { key: 'Liquid fill', value: 'liquidFill' },
-    { key: 'Text', value: 'text' },
-    { key: 'Geomap', value: 'geomap' },
-    { key: 'Tql chart', value: 'tql' },
-    { key: 'Video', value: 'video' },
-];
-
-export const ChartThemeBackgroundColor: { [key in ChartTheme]: string } = {
+const ChartThemeBackgroundColor: { [key in ChartTheme]: string } = {
     dark: '#252525',
     white: '#FFFFFF',
     vintage: '#FEF8F0',
@@ -332,66 +318,15 @@ export const ChartThemeBackgroundColor: { [key in ChartTheme]: string } = {
     westeros: '#FFFFFF',
     wonderland: '#FFFFFF',
 };
-export const ChartThemeTextColor: { [key in ChartTheme]: string } = {
-    dark: '#eeeeee',
-    white: '#333333',
-    vintage: '#333333',
-    macarons: '#008acd',
-    infographic: '#27727b',
-    shine: '#333333',
-    roma: '#333333',
-    chalk: '#ffffff',
-    essos: '#893448',
-    'purple-passion': '#ffffff',
-    romantic: '#000000',
-    walden: '#666666',
-    westeros: '#516b91',
-    wonderland: '#666666',
-};
 export const ChartThemeList = Object.keys(ChartThemeBackgroundColor);
-/** Chart themes drawn on a dark background: a panel on one keeps the dark palette for its controls (.neo-dark-island). */
-export const DARK_CHART_THEMES: ReadonlySet<string> = new Set(['dark', 'chalk', 'purple-passion']);
 
 export const ChartXAxisTypeList = ['category', 'time'];
-export const ChartSeriesColorList = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#FADE2A'];
 export const ChartTooltipTriggerList = ['item', 'axis'];
 export const ChartLegendTopList = ['top', 'center', 'bottom'];
 export const ChartLegendLeftList = ['left', 'center', 'right'];
 export const ChartLegendOrientList = ['horizontal', 'vertical'];
 export const ChartSymbolList = ['circle', 'rect', 'roundRect', 'triangle', 'diamond', 'pin', 'arrow'];
 
-export const ChartAxisTooltipFormatter = (aOpt: any, aUnit?: string, aDecimals?: number, aXAxsisType?: 'TIME' | 'VALUE') => {
-    let sInjectionOutput =
-        `let d = new Date(0);` +
-        `d.setUTCSeconds(params[0].name / 1000);` +
-        `let output = params[0].name === '' ? params[0].axisValueLabel : d.toLocaleString('en-GB', { timezone: 'UTC' });` +
-        `output += '<br/>';`;
-    if (aXAxsisType === 'VALUE') {
-        const targetBlock = aOpt.blockList[aOpt.xAxisOptions[0].useBlockList[0]];
-        let name = targetBlock?.useCustom ? targetBlock?.values[0]?.alias : targetBlock?.alias;
-        if (!name || name === '') {
-            if (targetBlock?.useCustom) name = targetBlock?.values[0]?.value + '(' + targetBlock?.values[0]?.aggregator + ')';
-            else name = targetBlock?.tag + '(' + targetBlock?.aggregator + ')';
-        }
-        sInjectionOutput = `let output = '<div><table><tr><td  style="color: ${targetBlock.color}"><b>X-axis</b>&ensp;:</td><td> ${
-            '&ensp;' + name + '&ensp;'
-        } </td> <td><b>' + parseFloat(params[0].axisValue)${aDecimals ? '.toFixed(' + aDecimals + ')' : ''} ${
-            aUnit ? "+ ' " + aUnit.replaceAll("'", '"') + "'" : ''
-        } + '</b></td></tr></table></div>';`;
-    }
-    return (
-        `function (params) {` +
-        sInjectionOutput +
-        `output += '<table>';` +
-        `params.reverse().forEach(function (param) {` +
-        `output += '<tr><td>' + param.marker + '</td><td>' + param.seriesName + '&ensp;</td><td><b>' + (param.data[1] || param.data[1] === 0? param.data[1]${
-            aDecimals ? '.toFixed(' + aDecimals + ')' : ''
-        } : 'no-data') ${aUnit ? "+ ' " + aUnit.replaceAll("'", '"') + "'" : ''} + '</b></td></tr>';` +
-        `});` +
-        `return output + '</table>';` +
-        `}`
-    );
-};
 export const ChartItemTooltipFormatter = (aOpt: any, aUnit?: string, aDecimals?: number, aXAxsisType?: 'TIME' | 'VALUE') => {
     let sInjectionOutput = `let d = new Date(0);` + `d.setUTCSeconds(params.data[0] / 1000);` + `let output = d.toLocaleString('en-GB', { timezone: 'UTC' }); output += '<br/>';`;
     if (aXAxsisType === 'VALUE') {

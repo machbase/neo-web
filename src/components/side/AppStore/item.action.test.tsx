@@ -32,7 +32,7 @@ const renderItem = (app: any, { mode = 'online', others = [], busy }: Options = 
         set(gCatalogAll, [app, ...others]);
         set(gServerVersion, '8.7.3');
         set(gCatalogStatus, { mode });
-        if (busy) set(gPkgBusy, { [app.name]: busy });
+        if (busy) set(gPkgBusy, { [app.name]: { command: busy, owner: Symbol() } });
     };
     const { container } = render(
         <RecoilRoot initializeState={init}>
@@ -122,7 +122,7 @@ describe('an installed package: one button, no Uninstall on the card, and Uninst
     });
 
     test('a command that starts while the window is open locks Uninstall', async () => {
-        let setBusy!: (busy: Record<string, PkgCommand | null>) => void;
+        let setBusy!: (busy: Record<string, { command: PkgCommand; owner: symbol } | null>) => void;
         const Busy = () => {
             setBusy = useSetRecoilState(gPkgBusy);
             return null;
@@ -141,7 +141,7 @@ describe('an installed package: one button, no Uninstall on the card, and Uninst
         );
         const menu = openMenu(container);
         expect(menu.getByRole('button', { name: 'Uninstall' })).toBeEnabled();
-        await act(async () => setBusy({ 'neo-pkg-demo': 'update' }));
+        await act(async () => setBusy({ 'neo-pkg-demo': { command: 'update', owner: Symbol() } }));
         expect(menu.getByRole('button', { name: 'Uninstall' })).toBeDisabled();
     });
 

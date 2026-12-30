@@ -1,5 +1,5 @@
 import './preview.scss';
-import { VARIABLE_TYPE } from '.';
+import type { VARIABLE_TYPE } from '@/utils/dashboardTypes/variableTypes';
 import { Tooltip } from 'react-tooltip';
 
 export const VariablePreview = ({ pBoardInfo, callback }: { pBoardInfo: any; callback: (selectItem: string) => void }) => {

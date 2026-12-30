@@ -6,6 +6,7 @@ import Console from '@/components/console/index';
 import { ErrorBoundary, SplitPane, Pane, Toast } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
 import { getLogin } from '@/api/repository/login';
+import { getRequestSession } from '@/api/core/requestSession';
 import MainContent from '@/components/mainContent/MainContent';
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { gLicense, gSelectedExtension, gShellList } from '@/recoil/recoil';
@@ -14,7 +15,7 @@ import { UncaughtErrorObserver } from '@/utils/UncaughtErrorHelper';
 import { useToken } from '@/hooks/useToken';
 import { GlobalChecker } from '@/components/GlobalChecker';
 import { EulaModal } from '@/components/modal/EulaModal';
-import { fetchQuery } from '@/api/repository/database';
+import { fetchRollupVersion } from '@/api/repository/database';
 import { WebSocketProvider, useWebSocket } from '@/context/WebSocketContext';
 import { gWsLog } from '@/recoil/websocket';
 import { useNavigate } from 'react-router-dom';
@@ -84,9 +85,10 @@ const HomeContent = () => {
             handleCloseSideBar();
         }
         const revision = getTabSessionRevision();
+        const session = getRequestSession();
         const applyExperiment = beginExperimentCheck();
-        const sResult: any = await getLogin();
-        if (revision !== getTabSessionRevision()) return;
+        const sResult: any = await getLogin().catch(() => undefined);
+        if (revision !== getTabSessionRevision() || session !== getRequestSession()) return;
         if (sResult?.reason === 'success') {
             applyExperiment(sResult.experimentMode === true);
             setLoginChecked(true);
@@ -111,8 +113,11 @@ const HomeContent = () => {
     };
 
     const getInfo = async () => {
+        const revision = getTabSessionRevision();
+        const session = getRequestSession();
         const applyExperiment = beginExperimentCheck();
         const sResult: any = await getLogin().catch(() => undefined);
+        if (revision !== getTabSessionRevision() || session !== getRequestSession()) return;
         if (sResult?.success === true) {
             if (typeof sResult.experimentMode === 'boolean') applyExperiment(sResult.experimentMode);
             setLicense({ eulaRequired: sResult.eulaRequired, licenseStatus: sResult.licenseStatus?.toUpperCase() });
@@ -123,10 +128,7 @@ const HomeContent = () => {
             const sOrder = ['editable', 'cloneable', 'removable'];
             return sOrder.indexOf(aItem) - sOrder.indexOf(bItem);
         };
-        // RECENT = true, OLD = false
-        const sResRollupVer: any = await fetchQuery(`SELECT count(DATABASE_ID) FROM V$ROLLUP`);
-        if (sResRollupVer.svrState) localStorage.setItem('V$ROLLUP_VER', 'RECENT');
-        else localStorage.setItem('V$ROLLUP_VER', 'OLD');
+        void fetchRollupVersion().catch(() => undefined);
 
         if (sHome && sResult?.shells && sResult.shells.length !== 0) {
             sResult.shells.forEach((aItem: any) => {

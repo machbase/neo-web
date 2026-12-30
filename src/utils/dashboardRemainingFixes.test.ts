@@ -1,6 +1,5 @@
 // #1563: dashboard values the code used without checking, and older (< 1.0.1) panels.
-import { DashboardChartOptionParser } from './DashboardChartOptionParser';
-import { DashboardChartOptionParser as PublicDashboardChartOptionParser } from '@/public-dashboard/utils/DashboardChartOptionParser';
+import { DashboardChartOptionParser } from '@/utils/DashboardChartOptionParser';
 import { DefaultChartOption, DefaultCommonOption, DefaultXAxisOption, DefaultYAxisOption, getDefaultSeriesOption } from './eChartHelper';
 import { legacyToFixedSource } from './Chart/formatters';
 import { E_BLOCK_TYPE } from './Chart/TransformDataParser';
@@ -26,10 +25,12 @@ const panel = (aType: string, aChartType: string, aChartOptions: object, aExtra:
 });
 
 describe.each([
-    ['editor', DashboardChartOptionParser],
-    ['public dashboard', PublicDashboardChartOptionParser],
-])('empty number options (%s)', (_aName, aParse) => {
-    const series = (aPanel: object) => (aParse(aPanel, [{ name: 'a', color: '', useQuery: true, type: E_BLOCK_TYPE.STD }], { startTime: 0, endTime: 1 }) as any).series[0];
+    ['editor', undefined],
+    ['public dashboard', {}],
+] as const)('empty number options (%s)', (_aName, policy) => {
+    const series = (aPanel: object) => (DashboardChartOptionParser(
+        aPanel, [{ name: 'a', color: '', useQuery: true, type: E_BLOCK_TYPE.STD }], { startTime: 0, endTime: 1 }, policy
+    ) as any).series[0];
 
     it('falls back to the chart type default for a cleared or non-numeric number', () => {
         expect(series(panel('Liquid fill', 'liquidFill', { amplitude: '', fontSize: '' }))).toMatchObject({ amplitude: 20, label: { fontSize: 30 } });

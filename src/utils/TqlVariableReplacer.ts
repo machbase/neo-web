@@ -1,28 +1,9 @@
-import type { VARIABLE_TYPE } from '@/components/dashboard/variable/defaultVariables';
 import { VariableParser } from './DashboardQueryParser';
-import { literalReplacement } from '@/utils/dashboardVariableText';
+import { variableMatcher } from './dashboardVariableText';
 
-export interface BlockTimeType {
-    interval: {
-        IntervalType: string;
-        IntervalValue: number;
-    };
-    start: any;
-    end: any;
-}
+export type BlockTimeType = Parameters<typeof VariableParser>[1];
+export const createTqlVariableReplacer = (variables: Parameters<typeof VariableParser>[0], time: BlockTimeType) =>
+    variableMatcher(VariableParser(variables, time)).replace;
 
-export const replaceVariablesInTql = (
-    tqlString: string,
-    variables: VARIABLE_TYPE[],
-    timeContext: BlockTimeType
-): string => {
-    // Sort variables by key length (desc) to avoid partial overlap issues
-    const parsedVariables = VariableParser(variables, timeContext).sort((a: any, b: any) => b.key.length - a.key.length);
-    let processedTql = tqlString;
-    
-    parsedVariables.forEach(variable => {
-        processedTql = processedTql.replaceAll(variable.regEx, literalReplacement(variable.value));
-    });
-    
-    return processedTql;
-};
+export const replaceVariablesInTql = (text: string, variables: Parameters<typeof VariableParser>[0], time: BlockTimeType): string =>
+    createTqlVariableReplacer(variables, time)(text);

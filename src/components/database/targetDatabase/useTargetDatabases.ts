@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ensureCurrentDatabase, findDatabaseByName, getCurrentDatabaseName, getDatabases, refreshDatabases } from '@/api/repository/currentDatabase';
+import { ensureCurrentDatabase, findDatabaseByName, getCurrentDatabaseName, getDatabases, refreshDatabases, subscribeDatabases } from '@/api/repository/currentDatabase';
+import { getRequestSession } from '@/api/core/requestSession';
 import { getConnectableDatabases } from '@/api/repository/api';
 import { readRecentDatabases } from '@/utils/targetDatabaseStore';
 
@@ -66,23 +67,24 @@ export const useTargetDatabases = () => {
     const sMounted = useRef(true);
     const sInFlight = useRef(false);
 
-    useEffect(() => {
-        sMounted.current = true;
-        return () => {
-            sMounted.current = false;
-        };
-    }, []);
-
     const load = useCallback(async (aRefresh: boolean) => {
         if (sInFlight.current) return;
         sInFlight.current = true;
         if (aRefresh) setLoading(true);
+        const session = getRequestSession();
         try {
             await (aRefresh ? refreshDatabases() : ensureCurrentDatabase());
+            if (!sMounted.current || session !== getRequestSession()) return;
             // Only ask who may connect once the catalogue says there is more than one database to
             // choose between — on a pre-v8.7 server the chip never renders, so nothing should fire.
-            const sConnectable = getDatabases().length > 1 ? await getConnectableDatabases().catch(() => undefined) : undefined;
-            if (!sMounted.current) return;
+            let catalogue: ReturnType<typeof getDatabases>;
+            let sConnectable: string[] | undefined;
+            // A refresh during the grant lookup belongs to a different catalogue.
+            do {
+                catalogue = getDatabases();
+                sConnectable = catalogue.length > 1 ? await getConnectableDatabases(session).catch(() => undefined) : undefined;
+            } while (catalogue.length > 1 && sMounted.current && session === getRequestSession() && catalogue !== getDatabases());
+            if (!sMounted.current || session !== getRequestSession()) return;
             setSessionDatabase(getCurrentDatabaseName());
             setDatabases(buildEntries(sConnectable));
         } finally {
@@ -91,9 +93,15 @@ export const useTargetDatabases = () => {
         }
     }, []);
 
-    /** First paint: resolve once so `databases.length` can decide whether the chip renders at all. */
+    // Another reader can recover the catalogue after our first load has failed.
     useEffect(() => {
+        sMounted.current = true;
+        const unsubscribe = subscribeDatabases(() => load(false));
         load(false);
+        return () => {
+            sMounted.current = false;
+            unsubscribe();
+        };
     }, [load]);
 
     const reload = useCallback(() => {

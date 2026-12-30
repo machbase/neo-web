@@ -3,8 +3,55 @@ import i18n from '@/i18n';
 import { Toast } from '@/design-system/components';
 import { getTqlChart } from '@/api/repository/machiot';
 import { Transform } from './index';
+import { parseVariableCsv, VARIABLE_CSV_HEADER } from '../../variable/variableCsv';
 
 jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
+
+test.each([
+    ['D * A-B-C', 'value(0) * 7', [3]],
+    ['D * A-1', 'value(0) * 3', [3]],
+    ['D * L-FACTOR.x', 'value(0) * 2', [3]],
+    ['D * 2025-Q1', 'value(0) * 7', [3]],
+    ['D * (strHasPrefix(`{{`, "{") ? {{factor}} : 1)', 'value(0) * (strHasPrefix(`{{`, "{") ? 7 : 1)', [3]],
+    ['D * (strHasPrefix(`<<TXT\nx `B`\nTXT`, "x") ? {{factor}} : 1)', 'value(0) * (strHasPrefix(`<<TXT\nx `B`\nTXT`, "x") ? 7 : 1)', [3]],
+    ['D * (`root\\{{dir}}` == `root\\logs` ? 2025-Q1 : 1)', 'value(0) * (`root\\logs` == `root\\logs` ? 7 : 1)', [3]],
+    ['D * (strHasPrefix(`root\\logs`, `root\\`) ? 2025-Q1 : 1)', 'value(0) * (strHasPrefix(`root\\logs`, `root\\`) ? 7 : 1)', [3]],
+    ['D * A--B', 'value(0) * 7', [3]],
+    ['A-B', 'value(0)-value(1)', [0, 1]],
+    ['A - B', 'value(0) - value(1)', [0, 1]],
+    ['B', null, [3]],
+    ['A * RATE-FACTOR', 'value(0) * 4'],
+    ['A * RATE.K', 'value(0) * 4'],
+    ["A * ('{{mode}}' == 'Y' ? 2 : 1) + 'A' + value(0)", "value(0) * ('Y' == 'Y' ? 2 : 1) + 'A' + value(0)"],
+    ["A + 'A", null],
+    ["A + B", null],
+    ["A + '{{missing}}'", null],
+] as [string, string | null, number[]?][])('FAKE validation checks the original Transform formula %s', async (value, expected, selectedBlockIdxList = [0]) => {
+    const toast = jest.spyOn(Toast, 'error').mockImplementation(() => '');
+    const save = jest.fn();
+    const item = { id: 'tr', alias: 'result', value, isVisible: true, selectedBlockIdxList };
+    const option = { type: 'Line', blockList: ['a', 'b', 'c', 'd'].map(alias => ({ alias })), transformBlockList: [item] };
+    const { variables } = parseVariableCsv([VARIABLE_CSV_HEADER,
+        ['mode', '{{mode}}', 'Y'], ['value', 'value', '17'], ['rate', 'RATE', '3'], ['factor', 'FACTOR', '1'],
+        ['hyphen', 'RATE-FACTOR', '4'], ['dot', 'RATE.K', '4'],
+        ['abc', 'A-B-C', '7'], ['a1', 'A-1', '3'], ['lf', 'L-FACTOR.x', '2'],
+        ['quarter', '2025-Q1', '7'], ['suffix', 'Q1', '1'], ['double', 'A--B', '7'],
+        ['directory', '{{dir}}', 'logs'], ['multiplier', '{{factor}}', '7'],
+    ]);
+    jest.mocked(getTqlChart).mockReset().mockResolvedValue({ status: 200, data: { success: true, data: { rows: [[1]] } } } as any);
+    try {
+        render(<Transform pPanelOption={option} pVariables={variables} pSetPanelOption={save} pBlockCount={{ addable: true }} />);
+        await act(async () => { fireEvent.blur(screen.getByTestId('formula')); });
+        if (expected) {
+            expect(getTqlChart).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(getTqlChart).mock.calls[0][0]).toContain('MAPVALUE(1, ' + expected + ')');
+        } else expect(getTqlChart).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({ transformBlockList: [{ ...item, valid: !!expected }] }));
+    } finally {
+        toast.mockRestore();
+        jest.mocked(getTqlChart).mockReset();
+    }
+});
 
 it('translates formula controls while preserving formula and selected series', async () => {
     try {

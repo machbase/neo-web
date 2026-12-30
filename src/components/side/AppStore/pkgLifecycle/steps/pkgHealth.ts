@@ -1,7 +1,6 @@
 // Probes /public/{name}/cgi-bin/health to learn whether the package supports
 // start/stop AND whether the service is currently running. Served by neo-server
-// outside the /web axios baseURL, so we use plain fetch (mirrors
-// getMediaServerConfig in src/api/repository/mediaSvr.ts).
+// outside the /web axios baseURL, so the probe uses fetch.
 //
 // Response shapes:
 //   running:        HTTP 200 { ok: true,  data: { healthy: true,  status: "running", ... } }
@@ -33,6 +32,8 @@ export type PkgHealthStatus = {
     running: boolean;
     status?: string;
     serviceSummary?: PkgServiceSummary;
+    /** A malformed response cannot confirm that a failed stop is safe to ignore. */
+    serviceStateUnknown?: true;
 };
 
 const UNREACHABLE: PkgHealthStatus = { reachable: false, running: false };
@@ -67,11 +68,17 @@ export async function checkPkgHealth(appName: string): Promise<PkgHealthStatus> 
         if (!body || typeof body !== 'object') return UNREACHABLE;
         if (body.ok !== true) return UNREACHABLE;
         const data = body.data ?? {};
+        const serviceSummary = parseServiceSummary(data.service_summary);
+        const known = data.service_summary === undefined
+            ? typeof data.healthy === 'boolean' || ['stopped', 'not_installed', 'running'].includes(data.status)
+            : serviceSummary && Number.isSafeInteger(serviceSummary.total) && Number.isSafeInteger(serviceSummary.running) &&
+                serviceSummary.running >= 0 && serviceSummary.running <= serviceSummary.total;
         return {
             reachable: true,
             running: data.healthy === true,
             status: typeof data.status === 'string' ? data.status : undefined,
-            serviceSummary: parseServiceSummary(data.service_summary),
+            serviceSummary,
+            ...(!known && { serviceStateUnknown: true as const }),
         };
     } catch {
         asking.abort();
@@ -92,3 +99,5 @@ export function servicesRunning(health: PkgHealthStatus): boolean {
     if (health.serviceSummary) return health.serviceSummary.running > 0;
     return health.running === true || health.status === 'running';
 }
+
+export { servicesRunning as shouldBlockUninstall };

@@ -1,74 +1,31 @@
-import moment from 'moment';
-import { VariableParser, periodText } from './DashboardQueryParser';
-import { VARIABLE_REGEX } from './CheckDataCompatibility';
-import { literalReplacement } from '@/utils/dashboardVariableText';
+import { parseEpochMilliseconds } from './epochMilliseconds';
+import { resolveDashboardTime } from './bgnEndTimeRange';
+import { VariableParser, variableValueConverter } from './DashboardQueryParser';
+import { createTqlVariableReplacer } from './TqlVariableReplacer';
 
 export const TqlChartParser = (
     aTqlChartInfo: any,
-    aTimeParams: { start: number | string; end: number | string },
+    aTimeParams: { start: number | string; end: number | string; exactMilliseconds?: boolean },
     aInterval: { IntervalType: string; IntervalValue: number },
     aVariableList: Parameters<typeof VariableParser>[0]
 ) => {
-    const timeConverter = (aTime: string | number, aReturnTypeString: boolean) => {
-        if (aReturnTypeString) {
-            const sTmpTime = new Date(aTime);
-            return moment(sTmpTime).format('YYYY-MM-DD HH:mm:ss');
-        } else return Math.floor((aTime as number) / 1000);
+    // Ordinary TQL files historically receive whole-second boundaries.
+    // Groups, custom ranges and explicit ms literals request precise edges.
+    const explicit = parseEpochMilliseconds(aTimeParams.start) !== undefined || parseEpochMilliseconds(aTimeParams.end) !== undefined;
+    // Panels pass resolved numbers, including the data clock for 'last'. Direct
+    // file previews can still pass expressions and have only the wall clock.
+    const now = Date.now();
+    const time = {
+        start: resolveDashboardTime(aTimeParams.start, now) ?? aTimeParams.start,
+        end: resolveDashboardTime(aTimeParams.end, now) ?? aTimeParams.end,
+        interval: aInterval,
+        exactMilliseconds: aTimeParams.exactMilliseconds ?? explicit,
     };
-    const valueConverter = (aValue: string) => {
-        switch (aValue) {
-            case '$from_str':
-                return timeConverter(aTimeParams.start, true);
-            case '$from_s':
-                return timeConverter(aTimeParams.start, false);
-            case '$from_ms':
-                return (timeConverter(aTimeParams.start, false) as number) * 1000;
-            case '$from_us':
-                return (timeConverter(aTimeParams.start, false) as number) * 1000000;
-            case '$from_ns':
-                return (timeConverter(aTimeParams.start, false) as number) * 1000000000;
-            case '$to_str':
-                return timeConverter(aTimeParams.end, true);
-            case '$to_s':
-                return timeConverter(aTimeParams.end, false);
-            case '$to_ms':
-                return (timeConverter(aTimeParams.end, false) as number) * 1000;
-            case '$to_us':
-                return (timeConverter(aTimeParams.end, false) as number) * 1000000;
-            case '$to_ns':
-                return (timeConverter(aTimeParams.end, false) as number) * 1000000000;
-            case '$period':
-                return periodText(aInterval);
-            case '$period_unit':
-                return aInterval.IntervalType;
-            case '$period_value':
-                return aInterval.IntervalValue;
-            default:
-                return aValue;
-        }
-    };
-    const paramsFilter = (aParamList: any, aVariableList: Parameters<typeof VariableParser>[0]) => {
-        const parsedVariableList = VariableParser(aVariableList, { start: aTimeParams.start, end: aTimeParams.end, interval: aInterval });
-        const useParamList = aParamList.filter((aParam: any) => aParam.name !== '' && aParam.value !== '');
-        let parsedParamList = useParamList.map((bParam: any) => {
-            if (HIDDEN_PARAM_LIST.includes(bParam.name)) return `${bParam.value}=${valueConverter(bParam.name)}`;
-            else return `${bParam.value}=${bParam.name}`;
-        });
-        parsedParamList = parsedParamList.map((parsedParam: string) => {
-            let tmpParam = parsedParam;
-            if (parsedParam.match(VARIABLE_REGEX)) {
-                const sortedVariables = parsedVariableList.sort((a, b) => b.key.length - a.key.length);
-                sortedVariables.map((parsedVariable) => {
-                    if (parsedParam.match(parsedVariable.regEx)) tmpParam = tmpParam.replaceAll(parsedVariable.regEx, literalReplacement(parsedVariable.value));
-                });
-            }
-            return tmpParam;
-        });
-        return `?${parsedParamList.join('&')}`;
-    };
-
-    const sResult = `${aTqlChartInfo?.path ?? ''}${paramsFilter(aTqlChartInfo?.params ?? [], aVariableList)}`;
-    return sResult;
+    const valueConverter = (name: string) => variableValueConverter(`{{${name.slice(1)}}}`, time);
+    const replace = createTqlVariableReplacer(aVariableList, time);
+    const params = (aTqlChartInfo?.params ?? []).filter((item: any) => item.name !== '' && item.value !== '')
+        .map(({ name, value }: any) => `${replace(value)}=${HIDDEN_PARAM_LIST.includes(name) ? valueConverter(name) : replace(name)}`);
+    return `${aTqlChartInfo?.path ?? ''}?${params.join('&')}`;
 };
 
 export const HIDDEN_PARAM_LIST = [

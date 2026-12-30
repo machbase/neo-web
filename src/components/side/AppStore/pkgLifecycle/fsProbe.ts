@@ -1,3 +1,7 @@
+import { getFiles } from '@/api/repository/fileTree';
+import { getFileRequestFailure, getFileResponseBody } from '@/utils/fileRequestResult';
+import { SERVER_FS } from '@/extensions/serverFs';
+import { runScript } from './script';
 // What is under /public/, asked of the same api the file explorer uses.
 //
 // "It could not be read" is an answer of its own (`undefined`, issue #1587). Taken for
@@ -17,8 +21,15 @@ async function entriesOf(dir: string): Promise<Entry[] | undefined> {
 
 /** The directories under /public/, by name — `undefined` when that could not be read. */
 export async function listPublicDirs(): Promise<Set<string> | undefined> {
-    const entries = await entriesOf('/public/');
-    return entries && new Set(entries.filter((c) => c?.isDir).map((c) => c.name));
+    // A malformed listing must not be treated as proof that a package was removed.
+    const res = await answerWithin(READ_TIMEOUT_MS, getFiles('/public/')).catch(() => undefined);
+    if (res?.status === 404) return new Set();
+    if (getFileRequestFailure(res)) return undefined;
+    const listing = getFileResponseBody(res);
+    if (listing?.success === false || listing?.isDir !== true) return undefined;
+    if (listing.children === undefined) return new Set();
+    if (!Array.isArray(listing.children)) return undefined;
+    return new Set<string>(listing.children.filter((c: Entry) => c?.isDir).map((c: Entry) => c.name));
 }
 
 /** Whether /public/<name> is there — `undefined` when that could not be read. */
@@ -73,4 +84,30 @@ export function waitForPkgRemoved(appName: string, opts: { attempts?: number; de
     const attempts = opts.attempts ?? DEFAULT_ATTEMPTS;
     const delayMs = opts.delayMs ?? DEFAULT_DELAY_MS;
     return pollUntil(async () => (await isPkgInstalled(appName)) === false, attempts, delayMs);
+}
+
+export type PathProbe =
+    | { status: 'exists'; kind: 'file' | 'directory' | 'other' }
+    | { status: 'missing' }
+    | { status: 'error'; reason: string };
+
+export const PROBE = `
+function probe(path) {
+    const st = statPath(path);
+    return st ? { status: "exists", kind: st.isFile() ? "file" : st.isDirectory() ? "directory" : "other" } : { status: "missing" };
+}
+`;
+
+export async function probePath(path: string): Promise<PathProbe> {
+    const result = await runScript(SERVER_FS + PROBE + `
+        const path = String($.params.path);
+        try { $.yield(JSON.stringify({ path, result: probe(path) })); }
+        catch (e) { $.yield(JSON.stringify({ path, result: { status: "error", reason: String(e) } })); }
+    `, { path });
+    if (!result.ok) return { status: 'error', reason: result.reason };
+    try {
+        const record = JSON.parse(result.log);
+        if (record.path === path && ['missing', 'exists', 'error'].includes(record.result.status)) return record.result;
+    } catch { /* missing completion */ }
+    return { status: 'error', reason: 'Incomplete filesystem probe.' };
 }

@@ -4,6 +4,7 @@ import './ExplorerSearchFilter.scss';
 import { getBackupDBList, getConnectableDatabases, getTableList } from '@/api/repository/api';
 import { getDatabases, isDatabaseWritable } from '@/utils/currentDatabaseState';
 import { refreshDatabases } from '@/api/repository/currentDatabase';
+import { getRequestSession } from '@/api/core/requestSession';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackupTableInfo, TableInfo } from './TableInfo';
 import { isCurUserEqualAdmin } from '@/utils';
@@ -37,6 +38,7 @@ export const DBExplorer = () => {
     const [sIsNarrow, setIsNarrow] = useState<boolean>(false);
     const sPanelRef = useRef<HTMLDivElement | null>(null);
     const [sRefresh, setRefresh] = useState<number>(0);
+    const refreshAttempt = useRef(0);
     // a failed table-list read and when the tree on screen was last read (issue #1570 F-180)
     const [sLoadError, setLoadError] = useState<{ reason?: string }>();
     const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
@@ -79,8 +81,8 @@ export const DBExplorer = () => {
         }
     };
     /** Get database list (with mounted database)*/
-    const getDatabaseList = async () => {
-        setRefresh(sRefresh + 1);
+    const getDatabaseList = async (session: number, attempt: number) => {
+        const isCurrent = () => session === getRequestSession() && attempt === refreshAttempt.current;
         // The catalogue is re-read here, not just the table rows. `ensureCurrentDatabase()` memoises
         // for the life of the page, so without this every refresh below — the toolbar button, a
         // DROP, and a mount or unmount, which all funnel through `init` — rebuilt the tree from
@@ -101,7 +103,9 @@ export const DBExplorer = () => {
         // `V$DATABASES` read (measured ~0.3ms, five rows) per refresh, against the union query the
         // same refresh already sends; and this path is user-initiated, never polled.
         await refreshDatabases();
-        const [sData, sConnectable] = await Promise.all([getTableList(), getConnectableDatabases()]);
+        if (!isCurrent()) return;
+        const [sData, sConnectable] = await Promise.all([getTableList(session), getConnectableDatabases(session)]);
+        if (!isCurrent()) return;
         // the request layer resolves a network failure or an HTTP error instead of rejecting; either
         // used to rebuild the tree from nothing, so it read as an empty database. Keep the tree the
         // user had and say under the header why it was not refreshed (Side.LoadError, issue #1570 F-180).
@@ -161,7 +165,9 @@ export const DBExplorer = () => {
     /** Get backup database list */
     const getBackupDatabaseList = async () => {
         if (!isCurUserEqualAdmin()) return;
+        const session = getRequestSession();
         const sBackupListRes: any = await getBackupDBList();
+        if (session !== getRequestSession()) return;
         if (sBackupListRes && sBackupListRes?.success) {
             setBackupList(sBackupListRes?.data || []);
         } else setBackupList([]);
@@ -173,8 +179,15 @@ export const DBExplorer = () => {
     };
     const init = (aEvent?: any) => {
         if (aEvent) aEvent.stopPropagation();
+        const session = getRequestSession();
+        const attempt = ++refreshAttempt.current;
+        setRefresh(attempt);
         setLoading(true);
-        getDatabaseList().finally(() => setLoading(false));
+        getDatabaseList(session, attempt).catch(() => {
+            if (attempt === refreshAttempt.current && session === getRequestSession()) setLoadError({});
+        }).finally(() => {
+            if (attempt === refreshAttempt.current) setLoading(false);
+        });
         getBackupDatabaseList();
     };
     /** handle backup page */
