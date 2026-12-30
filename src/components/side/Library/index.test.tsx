@@ -74,7 +74,6 @@ it('makes a workspace of a name that no other has', async () => {
     mock(createWorkspace).mockResolvedValue({ ok: true, data: { id: 'w3', name: 'Line B' } });
     await show();
     await click('library-add');
-    await click('library-menu-new-workspace');
     await click('library-workspace-confirm');
     expect(screen.getByText('Enter a name.')).toBeInTheDocument();
     await type('library-workspace-name', 'Default workspace');
@@ -164,7 +163,7 @@ it('takes the tooltip of a row button away while what it opened is there', async
         await click(sId);
         expect(tooltip(sId)).toBeNull();
         expect(tooltip(sId.replace('w1', 'w2'))).not.toBeNull();
-        if (sId.includes('menu')) await click('library-menu-add');
+        if (sId.includes('menu')) await click('library-menu-rename-workspace');
         await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
         expect(tooltip(sId)).not.toBeNull();
     }

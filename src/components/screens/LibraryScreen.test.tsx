@@ -307,8 +307,7 @@ it('locks the restore of a version it could not read, and reads it again', async
 
 it('updates the save dialog language without losing the draft name or the server error', async () => {
     await show([SQL_TAB]);
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     const name = screen.getByTestId('library-add-name');
     fireEvent.change(name, { target: { value: '월별 Report' } });
     mock(createWorkspaceDoc).mockResolvedValueOnce(bad('failed', 'disk is full'));
@@ -340,15 +339,13 @@ it('saves an open tab as the next version of the document with its name, or as a
     mock(saveWorkspaceDoc).mockResolvedValue(good(view(3, 'SELECT 9;')));
     mock(createWorkspaceDoc).mockResolvedValue(good({ ...view(1), id: 'd2', name: 'other.sql' }));
     await show([SQL_TAB, { ...SQL_TAB, id: 't2', name: 'SQL', code: '-- line B: *current*\nSELECT 8;' }]);
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     expect(screen.getByTestId('library-add-confirm')).toHaveTextContent('Save as v3');
     await click('library-add-confirm');
     expect(saveWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 2 }), 'SELECT 9;');
 
     // the first tab is that document's now, with nothing new in it
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     expect(screen.queryByTestId('library-add-row-t1')).toBeNull();
     // a tab without a name of its own is offered its first comment
     expect(screen.getByTestId('library-add-name')).toHaveValue('line B current.sql');
@@ -381,10 +378,10 @@ it.each([
 it('reads the list before it makes a new document: never a second one of a name', async () => {
     mock(createWorkspaceDoc).mockResolvedValue(good({ ...view(1), id: 'd9' }));
     mock(saveWorkspaceDoc).mockResolvedValue(good(view(3)));
-    mock(listWorkspaceDocs).mockResolvedValue(bad('failed'));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([]));
     await show([SQL_TAB]);
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
+    mock(listWorkspaceDocs).mockResolvedValue(bad('failed'));
     await click('library-add-confirm');
     expect(screen.getByTestId('library-add-modal')).toHaveTextContent('disk is full');
     mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2)]));
@@ -399,8 +396,7 @@ it('does not offer to save again what was saved and could not be read back', asy
     mock(listWorkspaceDocs).mockResolvedValue(listed([]));
     mock(createWorkspaceDoc).mockResolvedValue(bad('unread'));
     await show([SQL_TAB]);
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     await click('library-add-confirm');
     expect(createWorkspaceDoc).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('library-add-modal')).toBeNull();
@@ -443,8 +439,7 @@ it('translates an oversized document warning but leaves an identical server mess
     const server = 'The document is larger than 512 KiB.';
     mock(saveWorkspaceDoc).mockResolvedValueOnce(failure).mockResolvedValueOnce(bad('failed', server));
     await show([SQL_TAB]);
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     await click('library-add-confirm');
     const dialog = screen.getByTestId('library-add-modal');
     expect(dialog).toHaveTextContent(server);
@@ -554,8 +549,7 @@ it('lists the kinds picked, and says so until it is cleared', async () => {
 
 it('with no tab to add, leads to where one starts: the SQL editor, or Stages', async () => {
     await show();
-    await click('library-add');
-    await click('library-menu-add');
+    await click('library-workspace-add-default');
     expect(screen.getByTestId('library-add-list')).toHaveTextContent('No open tab has anything to save. Open SQL editor · Open Stages');
     expect(screen.getByTestId('library-add-confirm')).toBeDisabled();
     await click('library-add-show-stages');
@@ -572,12 +566,12 @@ describe('a blank document', () => {
         });
     });
 
-    it('is made and opened from the menu, once, with a name of its own in its workspace', async () => {
+    it('is made and opened from its workspace, once, with a name of its own in its workspace', async () => {
         const sHere = { ...doc(1), id: 'd2', name: 'Untitled.sql', workspace: 'w2' };
         mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), sHere], [{ id: 'default' }, { id: 'w2', name: 'Line A' }]));
         await show();
-        await click('library-workspace-menu-w2');
-        const sItem = screen.getByTestId('library-menu-new-sql');
+        await click('library-workspace-add-w2');
+        const sItem = screen.getByTestId('library-new-sql');
         await act(async () => {
             fireEvent.click(sItem);
             fireEvent.click(sItem);

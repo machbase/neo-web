@@ -1,14 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useSetRecoilState } from 'recoil';
-import { LuEllipsis, LuFilePlus2, LuFilter, LuFolderInput, LuFolderPlus, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
+import { LuEllipsis, LuFilter, LuFolderInput, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
 import { getWorkspaceDoc, type Workspace, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
 import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
 import { recordDocument } from '@/components/screens/library/recentDocument';
 import { useShowDocument } from '@/components/screens/library/useDocTab';
 import { useLibrary, workspaceName } from '@/components/screens/library/useLibrary';
-import { useNewDocument } from '@/components/screens/library/useNewDocument';
 import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
 import { workspaceFailureText } from '@/components/screens/library/workspaceFailure';
 import { MoveDocumentModal, WorkspaceDeleteModal, WorkspaceNameModal } from '@/components/screens/library/WorkspaceDialogs';
@@ -24,10 +23,10 @@ import { KindFilterMenu } from './KindFilterMenu';
 import styles from './index.module.scss';
 
 type Place = { x: number; y: number };
-/** A menu: of a document, of a workspace, or (`add`) of the panel's own button. */
-type OpenMenu = Place & ({ kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace'; workspace: Workspace } | { kind: 'add' });
+/** A menu: of a document, or of a workspace. */
+type OpenMenu = Place & ({ kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace'; workspace: Workspace });
 type OpenDialog =
-    | { kind: 'add'; workspace?: string }
+    | { kind: 'add'; workspace: string }
     | { kind: 'name'; workspace?: Workspace }
     | { kind: 'delete'; workspace: Workspace }
     | { kind: 'move'; doc: WorkspaceDoc };
@@ -42,7 +41,7 @@ const under = (aButton: HTMLElement): Place => {
 export const LibrarySide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { docs, workspaces, currentWorkspace, loading, loadedAt, error, currentId, reload } = useLibrary();
+    const { docs, workspaces, loading, loadedAt, error, currentId, reload } = useLibrary();
     const showDocument = useShowDocument();
     const openDocument = useOpenDocument();
     const setAsk = useSetRecoilState(gLibraryAsk);
@@ -53,7 +52,6 @@ export const LibrarySide = () => {
     const [sMenu, setMenu] = useState<OpenMenu>();
     const [sDialog, setDialog] = useState<OpenDialog>();
     const [sCreated, setCreated] = useState('');
-    const blank = useNewDocument();
 
     useEffect(() => {
         void reload();
@@ -147,43 +145,17 @@ export const LibrarySide = () => {
                 </>
             );
         }
-        const sIn = aMenu.kind === 'workspace' ? aMenu.workspace : undefined;
-        const sAdd = (
-            <>
-                {['sql', 'tql'].map((aKind) => (
-                    <ContextMenu.Item key={aKind} onClick={fromMenu(() => void blank.create(aKind, sIn?.id))} data-testid={`library-menu-new-${aKind}`}>
-                        {icons(kindIcon(aKind))}
-                        <span>{t('workspace.library.new.kind.label', { kind: kindName(aKind, t) })}</span>
-                    </ContextMenu.Item>
-                ))}
-                <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'add', workspace: sIn?.id ?? currentWorkspace }))} data-testid="library-menu-add">
-                    <LuFilePlus2 size={14} />
-                    <span>{t('workspace.library.new.more.label')}</span>
-                </ContextMenu.Item>
-                <hr className={styles.rule} />
-            </>
-        );
-        if (!sIn)
-            return (
-                <>
-                    {sAdd}
-                    <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'name' }))} data-testid="library-menu-new-workspace">
-                        <LuFolderPlus size={14} />
-                        <span>{t('workspace.library.workspace.create.title')}</span>
-                    </ContextMenu.Item>
-                </>
-            );
+        const { workspace } = aMenu;
         return (
             <>
-                {sAdd}
-                <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'name', workspace: sIn }))} data-testid="library-menu-rename-workspace">
+                <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'name', workspace }))} data-testid="library-menu-rename-workspace">
                     <LuTextCursorInput size={14} />
                     <span>{t('explorer.rename.label')}</span>
                 </ContextMenu.Item>
                 <hr className={styles.rule} />
                 <ContextMenu.Item
                     disabled={workspaces.length < 2}
-                    onClick={fromMenu(() => setDialog({ kind: 'delete', workspace: sIn }))}
+                    onClick={fromMenu(() => setDialog({ kind: 'delete', workspace }))}
                     data-testid="library-menu-delete-workspace"
                 >
                     <LuTrash2 size={14} />
@@ -195,7 +167,7 @@ export const LibrarySide = () => {
 
     const close = () => setDialog(undefined);
     const dialog = () => {
-        if (!sDialog) return blank.dialog;
+        if (!sDialog) return null;
         if (sDialog.kind === 'add') return <AddDocumentModal workspace={sDialog.workspace} onClose={close} />;
         if (sDialog.kind === 'name') return <WorkspaceNameModal workspace={sDialog.workspace} onClose={close} onCreated={setCreated} />;
         if (sDialog.kind === 'delete') return <WorkspaceDeleteModal workspace={sDialog.workspace} onClose={close} />;
@@ -258,17 +230,16 @@ export const LibrarySide = () => {
                     <Side.HeaderActions>
                         <Button.Group>
                             <Button
-                                // its tooltip goes with the press: under the menu it would stay
-                                key={String(sMenu?.kind === 'add')}
+                                // its tooltip goes with the press: over the dialog it would stay
+                                key={String(sDialog?.kind === 'name')}
                                 size="side"
                                 variant="ghost"
                                 icon={<LuPlus size={16} />}
                                 isToolTip
-                                toolTipContent={t('group-widget.add.label')}
-                                aria-haspopup="menu"
-                                aria-expanded={sMenu?.kind === 'add'}
+                                toolTipContent={t('workspace.library.workspace.create.title')}
+                                aria-haspopup="dialog"
                                 data-testid="library-add"
-                                onClick={(aEvent) => setMenu({ kind: 'add', ...under(aEvent.currentTarget) })}
+                                onClick={() => setDialog({ kind: 'name' })}
                             />
                             <Side.Refresh data-testid="library-refresh" pLoading={loading} onClick={() => void reload()} />
                         </Button.Group>
