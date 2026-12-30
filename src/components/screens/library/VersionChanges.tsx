@@ -5,7 +5,7 @@ import { LuArrowRight } from 'react-icons/lu';
 import { CodeView } from '@/components/monaco/CodeView';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { PreviewPanel, usePreviewBoard } from './DashboardCharts';
-import { diffLines, foldRuns } from './diffLines';
+import { diffLines, foldRuns, markWords } from './diffLines';
 import { languageOf } from './documentKinds';
 import { isParted, partName, PART_WORDS, partsOf, type DocumentPart, type PartedKind, type Place } from './documentParts';
 import { CELL_LANGUAGES } from './DocumentPreview';
@@ -17,7 +17,7 @@ import { settingChanges, type SettingChange } from './settingChanges';
 import styles from './Library.module.scss';
 
 const TextChanges = ({ kind, from, to }: { kind: string; from: string; to: string }) => {
-    const sLines = useMemo(() => diffLines(from, to), [from, to]);
+    const sLines = useMemo(() => markWords(diffLines(from, to)), [from, to]);
     const sFolds = useMemo(() => foldRuns(sLines), [sLines]);
     return <CodeView language={languageOf(kind) ?? 'json'} text={sLines} folds={sFolds} data-testid="library-diff" />;
 };
@@ -25,7 +25,7 @@ const TextChanges = ({ kind, from, to }: { kind: string; from: string; to: strin
 const CellChange = ({ how, part, was }: PartChange) => {
     const sLines = useMemo(() => {
         const sText = part.cell?.text ?? '';
-        return diffLines(how === 'added' ? '' : (was?.cell?.text ?? sText), how === 'removed' ? '' : sText);
+        return markWords(diffLines(how === 'added' ? '' : (was?.cell?.text ?? sText), how === 'removed' ? '' : sText));
     }, [how, part, was]);
     return <CodeView language={CELL_LANGUAGES[part.cell?.type ?? ''] ?? 'plaintext'} text={sLines} />;
 };

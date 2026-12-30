@@ -1,4 +1,4 @@
-import { diffLines } from './diffLines';
+import { diffLines, markWords } from './diffLines';
 
 const draw = (a: string, b: string) => diffLines(a, b).map(({ text, mark }) => `${mark ?? ' '}${text}`);
 
@@ -25,5 +25,26 @@ describe('diffLines', () => {
             expect(sLines.filter((aLine) => aLine.mark !== '+').map((aLine) => aLine.text)).toEqual(a);
             expect(sLines.filter((aLine) => aLine.mark !== '-').map((aLine) => aLine.text)).toEqual(b);
         }
+    });
+});
+
+describe('markWords', () => {
+    const words = (a: string, b: string) => markWords(diffLines(a, b)).map(({ text, mark, words: sWords }) => [mark ?? ' ', ...(sWords ?? []).map(([aFrom, aTo]) => text.slice(aFrom, aTo))]);
+
+    it('tells what changed in a line that was written differently', () => {
+        expect(words('SELECT *\nLIMIT 100;', 'SELECT *\nLIMIT 200;')).toEqual([[' '], ['-', '100'], ['+', '200']]);
+        expect(words("READ('@SYS.A/motor_05.csv')", "READ('@SYS.A/motor_06.csv.gz')")).toEqual([
+            ['-', 'motor_05'],
+            ['+', 'motor_06', '.gz'],
+        ]);
+    });
+
+    it('leaves lines with too little in common whole, and finds the one that was rewritten among new ones', () => {
+        expect(words('SELECT 1', 'DROP TABLE t')).toEqual([['-'], ['+']]);
+        expect(words('LIMIT 100;', 'WHERE a = 1\nLIMIT 200;')).toEqual([['-', '100'], ['+'], ['+', '200']]);
+    });
+
+    it('marks a change of spaces alone', () => {
+        expect(words('a = 1', 'a  = 1')).toEqual([['-', ' '], ['+', '  ']]);
     });
 });
