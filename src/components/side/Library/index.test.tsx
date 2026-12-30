@@ -398,3 +398,114 @@ it('moves a folder from its menu, which does not offer it itself or what is in i
     expect(moveWorkspace).toHaveBeenCalledWith('f1', 'w1');
     expect(screen.queryByTestId('library-move-modal')).toBeNull();
 });
+
+describe('the ways to list', () => {
+    const NOW = new Date(2026, 11, 30, 15, 0).getTime();
+    const at = (aDaysAgo: number) => new Date(2026, 11, 30 - aDaysAgo, 9, 5).getTime();
+    const FOLDERS = [WORKSPACES[0], WORKSPACES[1], { id: 'f1', name: 'Checks', parent: 'w1' }, { id: 'f2', name: 'Old', parent: 'f1' }];
+    const FILES = [
+        { ...doc('a', 'today.sql', 'default'), updated: at(0) },
+        { ...doc('b', 'eve.tql', 'w1'), kind: 'tql', updated: at(1) },
+        { ...doc('c', 'week.sql', 'f1'), updated: at(7) },
+        { ...doc('d', 'old.sql', 'f2'), updated: at(8) },
+    ];
+    const items = () => [...document.querySelectorAll('[data-testid^="library-item-"]')].map((aRow) => aRow.getAttribute('data-testid')!.slice(13));
+    const view = async (aView: string) => {
+        await click('library-view');
+        await click(`library-view-${aView}`);
+    };
+    beforeEach(() => {
+        jest.spyOn(Date, 'now').mockReturnValue(NOW);
+        jest.useFakeTimers({ now: NOW, doNotFake: ['setTimeout', 'setInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'queueMicrotask', 'nextTick'] });
+        list(FILES, FOLDERS);
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it('is a tree until another is picked, which is kept; one not known is the tree', async () => {
+        localStorage.setItem('neo.library.view', '"shelves"');
+        await show([], false);
+        expect(screen.getByTestId('library-view')).toHaveAccessibleName('View: Tree');
+        await click('library-view');
+        expect(screen.getByTestId('library-view-tree')).toHaveAttribute('aria-checked', 'true');
+        await click('library-view-recent');
+        expect(screen.queryByTestId('library-view-menu')).toBeNull();
+        expect(screen.getByTestId('library-view')).toHaveAccessibleName('View: Most recent');
+        expect(localStorage.getItem('neo.library.view')).toBe('"recent"');
+    });
+
+    it('is by day, with what each is right in', async () => {
+        await show([], false);
+        await view('recent');
+        const sParts = screen.getAllByRole('region').map((aPart) => aPart.textContent);
+        expect(sParts).toEqual(['Todaytoday.sql09:05 · Default workspace', 'Yesterdayeve.tql09:05 · Line A', expect.stringMatching(/^Last 7 daysweek\.sql.* · Checks$/), expect.stringMatching(/^Earlierold\.sql.* · Old$/)]);
+        expect(screen.getByTitle('Line A / Checks / Old')).toBeInTheDocument();
+        await type('library-search', 'eve');
+        expect(items()).toEqual(['b']);
+        await type('library-search', 'zzz');
+        expect(screen.getByText('No matching documents')).toBeInTheDocument();
+    });
+
+    it('is by kind, the ones there are, folded until opened or a document in them is', async () => {
+        await show([], false);
+        await view('kind');
+        expect(screen.getAllByRole('group').map((aGroup) => aGroup.getAttribute('aria-label'))).toEqual(['SQL', 'TQL']);
+        expect(items()).toEqual([]);
+        await click('library-kind-sql');
+        expect(items()).toEqual(['a', 'c', 'd']);
+        await click('library-item-c');
+        await view('icon');
+        // gone into the folder of the one picked
+        expect(screen.getByTestId('library-up')).toHaveTextContent('Line A / Checks');
+    });
+
+    it('is one workspace at a time, searched alone, with its buttons beside it', async () => {
+        await show([], false);
+        await view('one');
+        expect(items()).toEqual(['a']);
+        await click('library-one');
+        await click('library-one-w1');
+        expect(items()).toEqual(['b']);
+        expect(screen.getByTestId('library-one')).toHaveTextContent('Line A3');
+        expect(screen.getByTestId('library-item-b')).toHaveTextContent('eve.tqlYesterday');
+        await click('library-workspace-f1');
+        expect(items()).toEqual(['c', 'b']);
+        await type('library-search', 'today');
+        expect(items()).toEqual([]);
+        await type('library-search', '');
+        // the one shown is gone
+        list([FILES[0]], [WORKSPACES[0]]);
+        await click('library-refresh');
+        expect(items()).toEqual(['a']);
+        mock(createWorkspace).mockResolvedValue({ ok: true, data: { id: 'w9', name: 'Line B' } });
+        await click('library-add');
+        await type('library-workspace-name', 'Line B');
+        await click('library-workspace-confirm');
+        expect(screen.getByTestId('library-one')).toHaveTextContent('Line B');
+    });
+
+    it('is icons, a folder gone into and out of, and no folders while searching', async () => {
+        await show([], false);
+        await view('icon');
+        await click('library-workspace-w1');
+        expect(items()).toEqual(['b']);
+        await click('library-folder-f1');
+        expect(items()).toEqual(['c']);
+        await click('library-folder-f2');
+        expect(items()).toEqual(['d']);
+        expect(screen.getByTestId('library-up')).toHaveTextContent('Line A / … / Old');
+        await type('library-search', 'sql');
+        expect(items()).toEqual(['a', 'c', 'd']);
+        expect(screen.queryByTestId('library-folder-f1')).toBeNull();
+        await type('library-search', '');
+        await click('library-up');
+        expect(items()).toEqual(['c']);
+        // deleted elsewhere: back at the workspaces
+        list(FILES.slice(0, 2), FOLDERS.slice(0, 2));
+        await click('library-refresh');
+        expect(screen.queryByTestId('library-up')).toBeNull();
+        expect(items()).toEqual(['b']);
+    });
+});

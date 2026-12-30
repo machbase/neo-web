@@ -331,6 +331,19 @@ section:not(:only-child) {
 
 // the page scrolls: they get a height of their own
 @container (max-width: 519.9px) {
+    // the versions are under them, not beside
+    section:not(:only-child) {
+        > .tools {
+            padding-right: $edge;
+        }
+
+        > .bench,
+        > .sheet,
+        > .band {
+            margin-right: $edge;
+        }
+    }
+
     .bench {
         flex: none;
         height: 600px;

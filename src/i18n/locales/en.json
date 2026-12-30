@@ -11006,6 +11006,57 @@
                 "unused": {
                     "message": "The time setting is not used: this script's output (a chart, HTML …) does not take one."
                 }
+            },
+            "table": {
+                "title": "All documents",
+                "new": {
+                    "label": "New document"
+                },
+                "kind": {
+                    "label": "Type"
+                },
+                "place": {
+                    "label": "Location"
+                },
+                "version": {
+                    "label": "Version"
+                },
+                "saved": {
+                    "label": "Last saved"
+                }
+            },
+            "list-view": {
+                "title": "View",
+                "button": {
+                    "tooltip": "View: {{name}}"
+                },
+                "tree": {
+                    "label": "Tree"
+                },
+                "recent": {
+                    "label": "Most recent"
+                },
+                "kind": {
+                    "label": "By type"
+                },
+                "one": {
+                    "label": "One workspace"
+                },
+                "icon": {
+                    "label": "Icons"
+                },
+                "table": {
+                    "label": "Show all documents in a table"
+                },
+                "week": {
+                    "label": "Last 7 days"
+                },
+                "earlier": {
+                    "label": "Earlier"
+                },
+                "one-pick": {
+                    "aria-label": "Choose a workspace: {{name}}"
+                }
             }
         },
         "loads": {

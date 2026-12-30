@@ -10975,6 +10975,57 @@
                 "unused": {
                     "message": "此脚本的输出（图表、HTML 等）不适用时间设置。"
                 }
+            },
+            "table": {
+                "title": "所有文档",
+                "new": {
+                    "label": "新建文档"
+                },
+                "kind": {
+                    "label": "类型"
+                },
+                "place": {
+                    "label": "位置"
+                },
+                "version": {
+                    "label": "版本"
+                },
+                "saved": {
+                    "label": "上次保存"
+                }
+            },
+            "list-view": {
+                "title": "视图",
+                "button": {
+                    "tooltip": "视图：{{name}}"
+                },
+                "tree": {
+                    "label": "树形"
+                },
+                "recent": {
+                    "label": "按最近时间"
+                },
+                "kind": {
+                    "label": "按类型"
+                },
+                "one": {
+                    "label": "单个工作区"
+                },
+                "icon": {
+                    "label": "图标"
+                },
+                "table": {
+                    "label": "以表格显示所有文档"
+                },
+                "week": {
+                    "label": "过去 7 天"
+                },
+                "earlier": {
+                    "label": "更早"
+                },
+                "one-pick": {
+                    "aria-label": "选择工作区：{{name}}"
+                }
             }
         },
         "loads": {

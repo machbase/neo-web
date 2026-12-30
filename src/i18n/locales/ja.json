@@ -10966,6 +10966,57 @@
                 "unused": {
                     "message": "このスクリプトの出力（チャート、HTML など）には時刻の設定は適用されません。"
                 }
+            },
+            "table": {
+                "title": "すべての文書",
+                "new": {
+                    "label": "新しい文書"
+                },
+                "kind": {
+                    "label": "種類"
+                },
+                "place": {
+                    "label": "場所"
+                },
+                "version": {
+                    "label": "バージョン"
+                },
+                "saved": {
+                    "label": "最終保存"
+                }
+            },
+            "list-view": {
+                "title": "表示形式",
+                "button": {
+                    "tooltip": "表示形式: {{name}}"
+                },
+                "tree": {
+                    "label": "ツリー"
+                },
+                "recent": {
+                    "label": "最近の順"
+                },
+                "kind": {
+                    "label": "種類別"
+                },
+                "one": {
+                    "label": "ワークスペースごと"
+                },
+                "icon": {
+                    "label": "アイコン"
+                },
+                "table": {
+                    "label": "すべての文書を表で表示"
+                },
+                "week": {
+                    "label": "過去 7 日間"
+                },
+                "earlier": {
+                    "label": "それ以前"
+                },
+                "one-pick": {
+                    "aria-label": "ワークスペースを選択: {{name}}"
+                }
             }
         },
         "loads": {

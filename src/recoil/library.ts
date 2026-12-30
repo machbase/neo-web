@@ -19,6 +19,23 @@ export const gLibraryDocId = atom<string>({ key: 'gLibraryDocId', default: '' })
 /** The workspace something was saved in last. It is the one offered next until another document is picked than `after`. */
 export const gLibraryWorkspace = atom<{ id: string; after: string }>({ key: 'gLibraryWorkspace', default: { id: '', after: '' } });
 
+/** What the list, and the table of all documents, are narrowed to. */
+export interface ListFilter {
+    /** As it is typed. */
+    text: string;
+    /** None: every kind. */
+    kinds: readonly string[];
+}
+export const NO_FILTER: ListFilter = { text: '', kinds: [] };
+/** What the side panel's list is narrowed to, for the table of all documents; nothing while the panel is not there. */
+export const gLibraryFilter = atom<ListFilter>({ key: 'gLibraryFilter', default: NO_FILTER });
+
+/** With no document picked, all of them are shown in a table, not the blank ones to make. */
+export const gLibraryTable = atom<boolean>({ key: 'gLibraryTable', default: false });
+
+/** The workspace the side panel shows when it shows one at a time; '' before one is picked. */
+export const gLibraryOne = atom<string>({ key: 'gLibraryOne', default: '' });
+
 /** The tab that is to be closed, or (`others`) every one but it. */
 export interface ClosingTabs {
     tabId: string;

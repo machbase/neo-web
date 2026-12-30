@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuExternalLink, LuHistory, LuPencil, LuPlus, LuRefreshCw, LuSave, LuTextCursorInput, LuTrash2, LuUndo2 } from 'react-icons/lu';
-import { useRecoilState } from 'recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 import { bytesOf, deleteWorkspaceDoc, getWorkspaceDoc, MAX_CONTENT_BYTES, restoreWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
 import { Button, Screen, Toast } from '@/design-system/components';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import useSaveCommand from '@/hooks/useSaveCommand';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
-import { gLibraryAsk } from '@/recoil/library';
+import { gLibraryAsk, gLibraryFilter, gLibraryTable } from '@/recoil/library';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
@@ -17,9 +17,11 @@ import { BlankKinds } from './library/BlankKinds';
 import { ConflictModal, DeleteModal, NewerModal, type Conflict } from './library/DocumentDialogs';
 import { DocumentEditor } from './library/DocumentEditor';
 import { isParted } from './library/documentParts';
+import { DocumentTable } from './library/DocumentTable';
 import { DocumentPreview } from './library/DocumentPreview';
 import { changeDraft, dropDraft, useDraft } from './library/drafts';
-import { renameDocument } from './library/recentDocument';
+import { recordDocument, renameDocument } from './library/recentDocument';
+import { isListed, isNarrowed } from './library/listView';
 import { exportName, SaveResultModal, type ExportSource } from './library/SaveResultModal';
 import { useDocRuns } from './library/useDocRuns';
 import { useDocument } from './library/useDocument';
@@ -33,6 +35,7 @@ import { VersionChanges } from './library/VersionChanges';
 import { type VersionChange, compareVersions, describeDiff, versionBefore, versionChanges } from './library/compareVersions';
 import { actionNote, VersionList } from './library/VersionList';
 import { MoveModal } from './library/WorkspaceDialogs';
+import { formatCount } from './history/historyModel';
 import { Waiting } from './shared/Waiting';
 import styles from './library/Library.module.scss';
 import editor from './library/DocumentEditor.module.scss';
@@ -102,6 +105,13 @@ export const LibraryScreen = () => {
         if (loadedAt === undefined && !loading) void reload();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // the table is asked for in the side panel, and given up for a document
+    const [sIsTable, setIsTable] = useRecoilState(gLibraryTable);
+    const sFilter = useRecoilValue(gLibraryFilter);
+    useEffect(() => {
+        if (currentId) setIsTable(false);
+    }, [currentId, setIsTable]);
 
     // a dialog goes with its document
     useEffect(() => {
@@ -219,6 +229,29 @@ export const LibraryScreen = () => {
     // none is opened by itself: one is picked, or made
     if (!currentId) {
         const sHasDocs = docs.length > 0;
+        if (sIsTable && sHasDocs) {
+            const sListed = docs.filter((aDoc) => isListed(aDoc, sFilter));
+            const sCount = `${isNarrowed(sFilter) ? `${formatCount(sListed.length)}/` : ''}${formatCount(docs.length)}`;
+            return page(
+                <Screen.Header
+                    title={t('workspace.library.table.title')}
+                    meta={t('workspace.library.workspace.count.label', { count: docs.length, countText: sCount })}
+                    actions={
+                        <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} icon={<LuPlus size={15} />} onClick={() => setDialog({ kind: 'add' })} data-testid="library-table-add">
+                            {t('workspace.library.table.new.label')}
+                        </Button>
+                    }
+                />,
+                <DocumentTable
+                    docs={sListed}
+                    onOpen={(aDoc) => {
+                        recordDocument(aDoc);
+                        pick(aDoc.id);
+                        focusTitle();
+                    }}
+                />,
+            );
+        }
         return page(
             header(t('workspace.library.title')),
             <Screen.State

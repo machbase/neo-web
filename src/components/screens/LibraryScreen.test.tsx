@@ -1038,3 +1038,22 @@ describe('a document run where it is shown', () => {
         expect(screen.queryByTestId('library-export-modal')).toBeNull();
     });
 });
+
+it('shows all documents in a table when asked, narrowed as the list is, and one opens from it', async () => {
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), { ...doc(1), id: 'd2', name: 'other.tql', kind: 'tql' }]));
+    await show([], false);
+    expect(screen.getByTestId('library-empty-sql')).toBeInTheDocument();
+    await click('library-view');
+    await click('library-view-table');
+    const rows = () => within(screen.getByTestId('library-table')).getAllByRole('row').slice(1).map((aRow) => aRow.textContent);
+    expect(rows()).toHaveLength(2);
+    await act(async () => void fireEvent.change(screen.getByTestId('library-search'), { target: { value: 'other' } }));
+    expect(rows()).toEqual([expect.stringMatching(/^other\.tqlTQLDefault workspace1/)]);
+    expect(screen.getByTestId('screen-library')).toHaveTextContent('1/2 documents');
+    await click('library-table-d2');
+    expect(screen.queryByTestId('library-table')).toBeNull();
+    expect(screen.getByTestId('library-content')).toBeInTheDocument();
+    await click('library-view');
+    await click('library-view-table');
+    expect(screen.getByTestId('library-table')).toBeInTheDocument();
+});

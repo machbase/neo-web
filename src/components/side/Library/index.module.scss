@@ -260,3 +260,188 @@
 .moved {
     opacity: 0.5;
 }
+
+// ---------- the other ways to list ----------
+
+// the picked one of a menu
+.menu > button > .chosen {
+    flex: none;
+    color: t.$accent-text;
+}
+
+// its longest name on one line
+.views {
+    width: max-content;
+    min-width: 212px;
+    white-space: nowrap;
+}
+
+.view {
+    color: t.$side-icon;
+}
+
+// how long ago, over the documents saved then
+.age {
+    margin: 0;
+    padding: 10px 9px 4px;
+    color: t.$side-text-muted;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 16px;
+
+    section:first-child > & {
+        padding-top: 4px;
+    }
+}
+
+// under its kind, whose icon it would repeat: its name starts where the kind's does
+.ofKind.ofKind {
+    padding-left: 35px;
+}
+
+// one workspace at a time: which, and its buttons
+.one {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin: 6px 13px 0 17px;
+
+    // the row's buttons, away from a row
+    > div {
+        display: flex;
+        flex: none;
+        align-items: center;
+        height: auto;
+        margin: 0 0 0 2px;
+    }
+
+    > button {
+        display: flex;
+        flex: 1;
+        gap: 10px;
+        align-items: center;
+        box-sizing: border-box;
+        min-width: 0;
+        height: 32px;
+        margin-right: 4px;
+        padding: 0 9px;
+        color: t.$text-primary;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        background: none;
+        border: 1px solid t.alpha(t.$border-color-default, 0.77);
+        border-radius: t.rounded(6px);
+        cursor: pointer;
+
+        &:hover {
+            background: t.$side-hover-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+
+        > i {
+            display: grid;
+            flex: none;
+            place-items: center;
+            width: 16px;
+            height: 16px;
+        }
+
+        > span {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > small,
+        > svg {
+            flex: none;
+            color: t.$side-text-muted;
+            font-size: 11px;
+        }
+    }
+}
+
+.ones {
+    box-sizing: border-box;
+    max-width: 320px;
+    max-height: 320px;
+    overflow: auto;
+
+    span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// three in a row, a name of two lines at most
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 2px 0 6px;
+
+    button {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: center;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 12px 4px 8px;
+        color: t.$text-secondary;
+        font: inherit;
+        font-size: 12px;
+        line-height: 16px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(6px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+            background: t.$side-hover-bg;
+        }
+
+        &[aria-current='true'] {
+            color: t.$text-primary;
+            background: t.$side-selected-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+
+    i {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+    }
+
+    svg {
+        width: 28px;
+        height: 28px;
+    }
+
+    span {
+        display: -webkit-box;
+        width: 100%;
+        height: 32px;
+        overflow: hidden;
+        text-align: center;
+        overflow-wrap: anywhere;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+}

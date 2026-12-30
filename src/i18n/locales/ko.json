@@ -10968,6 +10968,57 @@
                 "unused": {
                     "message": "이 스크립트의 출력(차트, HTML 등)에는 시간 설정이 적용되지 않습니다."
                 }
+            },
+            "table": {
+                "title": "모든 문서",
+                "new": {
+                    "label": "새 문서"
+                },
+                "kind": {
+                    "label": "종류"
+                },
+                "place": {
+                    "label": "위치"
+                },
+                "version": {
+                    "label": "버전"
+                },
+                "saved": {
+                    "label": "마지막 저장"
+                }
+            },
+            "list-view": {
+                "title": "보기 형식",
+                "button": {
+                    "tooltip": "보기 형식: {{name}}"
+                },
+                "tree": {
+                    "label": "트리"
+                },
+                "recent": {
+                    "label": "최근 순"
+                },
+                "kind": {
+                    "label": "종류별"
+                },
+                "one": {
+                    "label": "작업 공간 하나씩"
+                },
+                "icon": {
+                    "label": "아이콘"
+                },
+                "table": {
+                    "label": "모든 문서를 표로 보기"
+                },
+                "week": {
+                    "label": "지난 7일"
+                },
+                "earlier": {
+                    "label": "이전"
+                },
+                "one-pick": {
+                    "aria-label": "작업 공간 고르기: {{name}}"
+                }
             }
         },
         "loads": {
