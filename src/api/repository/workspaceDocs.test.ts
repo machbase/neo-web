@@ -1,4 +1,4 @@
-import { createWorkspace, createWorkspaceDoc, deleteWorkspace, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceContents, getWorkspaceDoc, listWorkspaceDocs, moveWorkspaceDoc, renameWorkspace, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
+import { createWorkspace, createWorkspaceDoc, deleteWorkspace, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceContents, getWorkspaceDoc, listWorkspaceDocs, moveWorkspace, moveWorkspaceDoc, renameWorkspace, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
 
 const mockRequest = jest.fn();
 let mockAccount = 'sys';
@@ -423,6 +423,27 @@ describe('workspaces', () => {
         // the default one, seen though it has no row yet
         await createWorkspace('Checks', 'default');
         expect(writes().filter((aSql) => aSql.startsWith('INSERT'))).toEqual([expect.stringContaining("VALUES ('default', 1,"), expect.stringMatching(/'default'\)$/)]);
+    });
+
+    it('have a folder moved to them by its own row alone, while both are there', async () => {
+        server({ spaces: rows(['w1'], ['f1']) });
+        await expect(moveWorkspace('f1', 'w1')).resolves.toEqual({ ok: true, data: undefined });
+        expect(writes()).toEqual(["UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET WORKSPACE_ID = 'w1' WHERE DOC_ID = 'f1' AND KIND = 'workspace'"]);
+        mockRequest.mockClear();
+        await expect(moveWorkspace('f1', 'gone')).resolves.toMatchObject({ cause: 'missing' });
+        await expect(moveWorkspace('gone', 'w1')).resolves.toMatchObject({ cause: 'missing' });
+        expect(writes()).toEqual([]);
+        // the default one is given its row
+        await moveWorkspace('f1', 'default');
+        expect(writes()).toEqual([expect.stringMatching(/^INSERT .*'default', 1,/), expect.stringMatching(/^UPDATE .*'default' WHERE DOC_ID = 'f1'/)]);
+    });
+
+    it('show folders that two windows put in each other', async () => {
+        server({ list: rows(space('w1', 'A'), folder('f1', 'B', 'f2'), folder('f2', 'C', 'f1'), doc('a', 1, 'f2')) });
+        await expect(listed()).resolves.toEqual({
+            workspaces: [{ id: 'default' }, { id: 'f1', name: 'B', parent: 'default' }, { id: 'f2', name: 'C', parent: 'f1' }, { id: 'w1', name: 'A' }],
+            docs: ['a@f2'],
+        });
     });
 
     it('go with their folders and all that is in those', async () => {

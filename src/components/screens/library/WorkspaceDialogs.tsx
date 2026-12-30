@@ -4,7 +4,6 @@ import {
     createWorkspace,
     deleteWorkspace,
     getWorkspaceContents,
-    moveWorkspaceDoc,
     renameWorkspace,
     withFolders,
     type Workspace,
@@ -21,6 +20,7 @@ import icons from '@/utils/icons';
 import { docLinkOf } from './docTab';
 import { DocumentDialog } from './DocumentDialog';
 import { pathName, pathOf, useLibrary, workspaceName } from './useLibrary';
+import { moveRefusal, moveRefusalText, placeOf, useMove, type Moved } from './useMove';
 import { MAX_WORKSPACE_NAME, workspaceNameError } from './WorkspaceField';
 import { workspaceFailureText } from './workspaceFailure';
 import dialog from '../shared/Dialog.module.scss';
@@ -236,31 +236,32 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
     );
 };
 
-/** Puts a document in another workspace or folder, its versions with it. One that has a document of the same name does not take it. */
-export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'id' | 'name' | 'workspace'>; onClose: () => void }) => {
+/** Puts a document, its versions with it, or a folder with all that is in it, in another workspace or folder. */
+export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string; onClose: () => void }) => {
     const { t } = useTranslation();
-    const { docs, workspaces, reload } = useLibrary();
-    const sNow = docs.find(({ id }) => id === doc.id) ?? doc;
-    const [sPicked, setPicked] = useState(doc.workspace);
+    const { docs, workspaces } = useLibrary();
+    const move = useMove();
+    const sFrom = placeOf({ docs, workspaces }, moved);
+    const [sPicked, setPicked] = useState(sFrom ?? '');
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
     const [sIsMoving, setIsMoving] = useState(false);
     const sList = useRef<HTMLDivElement>(null);
-    const isTaken = (aDocs: readonly WorkspaceDoc[]) => sPicked !== sNow.workspace && aDocs.some((aDoc) => aDoc.id !== doc.id && aDoc.workspace === sPicked && aDoc.name === sNow.name);
-    const sTarget = workspaces.find(({ id }) => id === sPicked);
+    const sIsFolder = moved.kind === 'folder';
+    // a folder is not offered itself, nor what is in it
+    const sInside = sIsFolder ? withFolders(workspaces, moved.id) : undefined;
+    const sPlaces = workspaces.filter(({ id }) => !sInside?.has(id));
+    const sRefusal = moveRefusal({ docs, workspaces }, moved, sPicked);
+    const sTarget = sPlaces.find(({ id }) => id === sPicked);
 
     const handleMove = async () => {
         if (sIsMoving || !sTarget) return;
         setIsMoving(true);
         setFailure(undefined);
-        // the name may have been taken there since, or the workspace deleted: the dialog says so once the list is read
-        const sFresh = await reload();
-        const sCanMove = !!sFresh?.ok && sFresh.data.workspaces.some(({ id }) => id === sPicked) && !isTaken(sFresh.data.docs);
-        const sResult = sCanMove ? await moveWorkspaceDoc(doc.id, sPicked).catch(() => undefined) : sFresh;
-        if (sCanMove) await reload();
+        const sAnswer = await move(moved, sPicked);
         setIsMoving(false);
-        if (!sResult) return;
-        if (!sResult.ok) return setFailure(sResult);
-        if (!sCanMove) return;
+        if (!sAnswer) return;
+        // a refusal is told from the list, which was read again
+        if (!sAnswer.ok) return 'failure' in sAnswer ? setFailure(sAnswer.failure) : undefined;
         showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.move.success', { name: pathName(workspaces, sPicked, aT) }), { id: 'library-workspace' });
         onClose();
     };
@@ -270,8 +271,8 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
         const sStep = aEvent.key === 'ArrowDown' ? 1 : aEvent.key === 'ArrowUp' ? -1 : 0;
         if (!sStep) return;
         aEvent.preventDefault();
-        const sNext = Math.min(workspaces.length - 1, Math.max(0, workspaces.findIndex(({ id }) => id === sPicked) + sStep));
-        setPicked(workspaces[sNext].id);
+        const sNext = Math.min(sPlaces.length - 1, Math.max(0, sPlaces.findIndex(({ id }) => id === sPicked) + sStep));
+        setPicked(sPlaces[sNext].id);
         sList.current?.querySelectorAll<HTMLElement>('[role="radio"]')[sNext]?.focus();
     };
 
@@ -288,7 +289,7 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
                     <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
                     <Button
                         loading={sIsMoving}
-                        disabled={!sTarget || sPicked === sNow.workspace || isTaken(docs)}
+                        disabled={!sTarget || sPicked === sFrom || !!sRefusal}
                         onClick={() => void handleMove()}
                         data-testid="library-move-confirm"
                     >
@@ -298,7 +299,7 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
             }
         >
             <p>
-                <b>{sNow.name}</b>
+                <b>{name}</b>
             </p>
             <div
                 ref={sList}
@@ -307,11 +308,11 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
                 aria-label={t('workspace.library.workspace.move.aria-label')}
                 onKeyDown={handleListKey}
             >
-                {workspaces.map((aOne, aIndex) => {
+                {sPlaces.map((aOne, aIndex) => {
                     const { id } = aOne;
                     const sDepth = pathOf(workspaces, id).length - 1;
-                    const sInside = withFolders(workspaces, id);
-                    const sCount = docs.filter(({ workspace }) => sInside.has(workspace)).length;
+                    const sHeld = withFolders(workspaces, id);
+                    const sCount = docs.filter(({ workspace }) => sHeld.has(workspace)).length;
                     return (
                         <button
                             key={id}
@@ -329,7 +330,7 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
                                 <b title={pathName(workspaces, id, t)}>{workspaceName(aOne, t)}</b>
                             </span>
                             <small>
-                                {id === sNow.workspace
+                                {id === sFrom
                                     ? t('workspace.library.workspace.move-here.label')
                                     : t('workspace.library.workspace.count.label', { count: sCount, countText: formatCount(sCount) })}
                             </small>
@@ -337,14 +338,14 @@ export const MoveDocumentModal = ({ doc, onClose }: { doc: Pick<WorkspaceDoc, 'i
                     );
                 })}
             </div>
-            {!sTarget || isTaken(docs) ? (
+            {sRefusal ? (
                 <p className={styles.refused} role="alert">
-                    {t(sTarget ? 'workspace.library.workspace.move-taken.error' : 'workspace.library.workspace.gone.error')}
+                    {moveRefusalText(sRefusal, moved, t)}
                 </p>
             ) : (
-                <p>{t('workspace.library.workspace.move.hint')}</p>
+                <p>{t(sIsFolder ? 'workspace.library.folder.move.hint' : 'workspace.library.workspace.move.hint')}</p>
             )}
-            {sFailure ? <Alert title={t('workspace.library.workspace.move.error')} message={workspaceFailureText(sFailure, t)} /> : null}
+            {sFailure ? <Alert title={t(sIsFolder ? 'workspace.library.folder.move.error' : 'workspace.library.workspace.move.error')} message={workspaceFailureText(sFailure, t)} /> : null}
         </DocumentDialog>
     );
 };

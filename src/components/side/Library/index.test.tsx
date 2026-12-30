@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createWorkspace, createWorkspaceDoc, deleteWorkspace, getWorkspaceContents, listWorkspaceDocs, moveWorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { createWorkspace, createWorkspaceDoc, deleteWorkspace, getWorkspaceContents, listWorkspaceDocs, moveWorkspace, moveWorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { Toast } from '@/design-system/components';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { LibrarySide } from './index';
 
@@ -10,6 +11,7 @@ jest.mock('@/api/repository/workspaceDocs', () => ({
     deleteWorkspace: jest.fn(),
     getWorkspaceContents: jest.fn(),
     listWorkspaceDocs: jest.fn(),
+    moveWorkspace: jest.fn(),
     moveWorkspaceDoc: jest.fn(),
 }));
 
@@ -264,4 +266,135 @@ describe('folders', () => {
         await click('library-workspace-delete-confirm');
         expect(deleteWorkspace).toHaveBeenCalledWith('f1', []);
     });
+});
+
+describe('a drag', () => {
+    const TYPE = 'application/x-neo-workspace';
+    const FOLDERS = [WORKSPACES[0], WORKSPACES[1], { id: 'f1', name: 'Checks', parent: 'w1' }, { id: 'f2', name: 'Old', parent: 'f1' }, WORKSPACES[2], { id: 'f3', name: 'Checks', parent: 'w2' }];
+    const FILES = [doc('d1', 'press.sql', 'default'), doc('d3', 'press.sql', 'w1'), doc('d5', 'pump.sql', 'f1')];
+    const place = (aId: string) => screen.getByTestId(`library-workspace-${aId}`);
+    const item = (aId: string) => screen.getByTestId(`library-item-${aId}`);
+    const transfer = (types = [TYPE]) => ({ types, setData: jest.fn(), effectAllowed: '', dropEffect: '' });
+    const start = (aRow: HTMLElement) => act(async () => void fireEvent.dragStart(aRow, { dataTransfer: transfer() }));
+    /** Whether it may be let go there. */
+    const over = async (aRow: HTMLElement, aData = transfer()) => {
+        let sIsTaken = false;
+        await act(async () => void (sIsTaken = !fireEvent.dragOver(aRow, { dataTransfer: aData })));
+        return sIsTaken;
+    };
+    const drop = (aRow: HTMLElement) => act(async () => void fireEvent.drop(aRow, { dataTransfer: transfer() }));
+    const drag = async (aRow: HTMLElement, aTo: HTMLElement) => {
+        await start(aRow);
+        const sIsTaken = await over(aTo);
+        if (sIsTaken) await drop(aTo);
+        await act(async () => void fireEvent.dragEnd(aRow));
+        return sIsTaken;
+    };
+    const error = jest.spyOn(Toast, 'error').mockImplementation(() => '');
+    const said = () => render(<>{error.mock.calls.at(-1)![0]}</>).container.textContent;
+    beforeEach(async () => {
+        list(FILES, FOLDERS);
+        mock(moveWorkspace).mockResolvedValue({ ok: true, data: undefined });
+        mock(moveWorkspaceDoc).mockResolvedValue({ ok: true, data: undefined });
+        await show([], false);
+        for (const sId of ['default', 'w1', 'f1', 'w2']) await click(`library-workspace-${sId}`);
+    });
+
+    it('moves a document, or a folder, to the workspace or folder it is let go on, or on a document in it', async () => {
+        await drag(item('d1'), place('f2'));
+        expect(moveWorkspaceDoc).toHaveBeenLastCalledWith('d1', 'f2');
+        await drag(item('d1'), item('d5'));
+        expect(moveWorkspaceDoc).toHaveBeenLastCalledWith('d1', 'f1');
+        await drag(place('f2'), place('w2'));
+        expect(moveWorkspace).toHaveBeenLastCalledWith('f2', 'w2');
+        expect(error).not.toHaveBeenCalled();
+    });
+
+    it('does nothing where it is already, and a workspace is not dragged', async () => {
+        expect(await drag(item('d5'), place('f1'))).toBe(false);
+        expect(await drag(place('f2'), item('d5'))).toBe(false);
+        expect(listWorkspaceDocs).toHaveBeenCalledTimes(1);
+        expect(place('w1').closest('[draggable]')).toBeNull();
+    });
+
+    it('says why something cannot go there, and does not move it', async () => {
+        await drag(item('d1'), place('w1'));
+        expect(said()).toBe('The document was not moved. There is a document with this name there.');
+        await drag(place('f1'), place('w2'));
+        expect(said()).toBe('The folder was not moved. There is a folder with this name there.');
+        await drag(place('f1'), place('f2'));
+        expect(said()).toBe('The folder was not moved. A folder cannot go in itself or in a folder of its own.');
+        await drag(place('f1'), place('f1'));
+        expect(error).toHaveBeenCalledTimes(4);
+        // gone in another window since
+        list(FILES, FOLDERS.slice(0, 5));
+        await drag(item('d1'), place('f3'));
+        expect(said()).toMatch(/^The document was not moved\. The place you chose has been deleted/);
+        expect(moveWorkspace).not.toHaveBeenCalled();
+        expect(moveWorkspaceDoc).not.toHaveBeenCalled();
+    });
+
+    it('counts the folders in a folder to the five levels', async () => {
+        const sDeep = [1, 2, 3, 4].map((aStep) => ({ id: `s${aStep}`, name: `s${aStep}`, parent: aStep === 1 ? 'w2' : `s${aStep - 1}` }));
+        list(FILES, [...FOLDERS, ...sDeep]);
+        await click('library-refresh');
+        for (const sId of ['s1', 's2', 's3']) await click(`library-workspace-${sId}`);
+        await drag(place('f1'), place('s4'));
+        expect(said()).toMatch(/Folders go 5 levels deep/);
+        expect(moveWorkspace).not.toHaveBeenCalled();
+        await drag(place('f1'), place('s3'));
+        expect(moveWorkspace).toHaveBeenCalledWith('f1', 's3');
+    });
+
+    it('is told by the list when the answer to the move is lost', async () => {
+        mock(moveWorkspaceDoc).mockImplementation(async () => {
+            list([{ ...FILES[0], workspace: 'f2' }, ...FILES.slice(1)], FOLDERS);
+            return { ok: false, cause: 'failed', code: 'no-response', reason: '' };
+        });
+        await drag(item('d1'), place('f2'));
+        expect(error).not.toHaveBeenCalled();
+    });
+
+    it('waits for the move before it', async () => {
+        let answerFirst!: (aAnswer: object) => void;
+        mock(moveWorkspaceDoc).mockImplementationOnce(() => new Promise((aResolve) => (answerFirst = aResolve)));
+        await drag(item('d1'), place('f2'));
+        await drag(item('d3'), place('f2'));
+        expect(moveWorkspaceDoc).toHaveBeenCalledTimes(1);
+        // the first took the name there
+        list([{ ...FILES[0], workspace: 'f2' }, ...FILES.slice(1)], FOLDERS);
+        await act(async () => answerFirst({ ok: true, data: undefined }));
+        expect(moveWorkspaceDoc).toHaveBeenCalledTimes(1);
+        expect(said()).toMatch(/There is a document with this name there/);
+    });
+
+    it('opens a folded folder stayed over, and leaves files and other drags alone', async () => {
+        jest.useFakeTimers();
+        await start(item('d1'));
+        await over(place('w1'));
+        await over(place('f3'));
+        expect(place('f3')).toHaveAttribute('aria-expanded', 'false');
+        await act(async () => void jest.advanceTimersByTime(700));
+        expect(place('f3')).toHaveAttribute('aria-expanded', 'true');
+        jest.useRealTimers();
+        expect(await over(place('f3'), transfer(['Files']))).toBe(false);
+    });
+});
+
+it('moves a folder from its menu, which does not offer it itself or what is in it', async () => {
+    list([], [WORKSPACES[0], { id: 'f1', name: 'Checks', parent: 'default' }, { id: 'f2', name: 'Old', parent: 'f1' }, WORKSPACES[1]]);
+    mock(moveWorkspace).mockResolvedValue({ ok: true, data: undefined });
+    await show([], false);
+    await click('library-workspace-menu-default');
+    expect(screen.queryByTestId('library-menu-move-workspace')).toBeNull();
+    await click('library-workspace-default');
+    await click('library-workspace-menu-f1');
+    await click('library-menu-move-workspace');
+    expect(screen.queryByTestId('library-move-f1')).toBeNull();
+    expect(screen.queryByTestId('library-move-f2')).toBeNull();
+    expect(screen.getByTestId('library-move-confirm')).toBeDisabled();
+    await click('library-move-w1');
+    await click('library-move-confirm');
+    expect(moveWorkspace).toHaveBeenCalledWith('f1', 'w1');
+    expect(screen.queryByTestId('library-move-modal')).toBeNull();
 });

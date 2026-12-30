@@ -32,7 +32,7 @@ import { workspaceFailureText } from './library/workspaceFailure';
 import { VersionChanges } from './library/VersionChanges';
 import { type VersionChange, compareVersions, describeDiff, versionBefore, versionChanges } from './library/compareVersions';
 import { actionNote, VersionList } from './library/VersionList';
-import { MoveDocumentModal } from './library/WorkspaceDialogs';
+import { MoveModal } from './library/WorkspaceDialogs';
 import { Waiting } from './shared/Waiting';
 import styles from './library/Library.module.scss';
 import editor from './library/DocumentEditor.module.scss';
@@ -529,7 +529,7 @@ export const LibraryScreen = () => {
             </section>
             {sHasVersions && view ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={pickVersion} /> : null}
             {view && sDialog?.kind === 'delete' && sDialog.id === view.id ? <DeleteModal pDoc={view} pOnDelete={() => handleDelete(view)} pOnClose={() => setDialog(undefined)} /> : null}
-            {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveDocumentModal doc={sSummary} onClose={() => setDialog(undefined)} /> : null}
+            {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveModal moved={{ kind: 'doc', id: sSummary.id }} name={sSummary.name} onClose={() => setDialog(undefined)} /> : null}
             {sDialog?.kind === 'export' && sDialog.id === currentId ? <SaveResultModal source={sDialog.source} onClose={() => setDialog(undefined)} /> : null}
             {view && saving.newer?.id === view.id ? (
                 <NewerModal

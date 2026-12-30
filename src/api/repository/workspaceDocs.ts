@@ -207,7 +207,11 @@ export const arrangeWorkspaces = ({ docs, workspaces }: WorkspaceList): Workspac
     const sDocs = docs.map((aDoc) => (aDoc.workspace === DEFAULT_WORKSPACE || sIds.has(aDoc.workspace) ? aDoc : { ...aDoc, workspace: DEFAULT_WORKSPACE }));
     const sNeedsDefault =
         !sIds.has(DEFAULT_WORKSPACE) && (!sTops.length || sFolders.has(DEFAULT_WORKSPACE) || sDocs.some(({ workspace }) => workspace === DEFAULT_WORKSPACE));
-    return { docs: sDocs, workspaces: (sNeedsDefault ? [{ id: DEFAULT_WORKSPACE }, ...sTops] : sTops).flatMap(spread) };
+    const sArranged = (sNeedsDefault ? [{ id: DEFAULT_WORKSPACE }, ...sTops] : sTops).flatMap(spread);
+    // two windows can each have put one of two folders in the other: such a ring hangs from nothing, and is let down in the default one
+    const sLost = workspaces.find(({ id }) => !sArranged.some((aOne) => aOne.id === id));
+    if (sLost) return arrangeWorkspaces({ docs, workspaces: workspaces.map((aOne) => (aOne === sLost ? { ...aOne, parent: DEFAULT_WORKSPACE } : aOne)) });
+    return { docs: sDocs, workspaces: sArranged };
 };
 
 const readList = async (): Promise<WorkspaceList> => {
@@ -449,6 +453,19 @@ export const renameWorkspace = (aId: string, aName: string) =>
         }, aName);
         if (!sDone.ok) return sDone;
         return sDone.data ? { ok: true, data: undefined } : MISSING;
+    });
+
+/** Puts the folder, with all that is in it, in another workspace or folder: only its own row says where it is. */
+export const moveWorkspace = (aId: string, aParent: string) =>
+    answer<undefined>(async () => {
+        const sIds = await workspaceIds();
+        if (!sIds.includes(aId)) return MISSING;
+        if (!sIds.includes(aParent)) {
+            if (aParent !== DEFAULT_WORKSPACE) return MISSING;
+            await insertDefault();
+        }
+        await write(`UPDATE ${table()} SET ${WORKSPACE_COLUMN} = ${sqlString(aParent)} WHERE DOC_ID = ${sqlString(aId)} AND KIND = '${WORKSPACE_KIND}'`);
+        return { ok: true, data: undefined };
     });
 
 /** What goes with a workspace or a folder: the documents in it and in the folders under it, at their versions, how many versions are kept of them all, and how many folders. */

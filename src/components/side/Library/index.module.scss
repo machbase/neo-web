@@ -230,3 +230,33 @@
         }
     }
 }
+
+// where what is dragged would go: the workspace or folder with all that is in it, behind its rows
+.target,
+.refused {
+    position: relative;
+    isolation: isolate;
+
+    &::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        border-radius: t.rounded(6px);
+        pointer-events: none;
+    }
+}
+
+.target::after {
+    background: t.alpha(t.$accent-main, 0.22);
+}
+
+// it cannot go there
+.refused::after {
+    background: t.alpha(t.$error-main, 0.18);
+}
+
+// the row dragged
+.moved {
+    opacity: 0.5;
+}

@@ -10677,6 +10677,22 @@
                 },
                 "delete-changed": {
                     "message": "The documents in this folder have changed since. Check again what will be deleted."
+                },
+                "move": {
+                    "hint": "The folders and documents in it move with it.",
+                    "error": "The folder was not moved."
+                },
+                "move-taken": {
+                    "error": "There is a folder with this name there."
+                },
+                "move-inside": {
+                    "error": "A folder cannot go in itself or in a folder of its own."
+                },
+                "move-deep": {
+                    "error": "Folders go {{count}} levels deep. With the folders in it, this one would go deeper there."
+                },
+                "move-gone": {
+                    "error": "The folder has been deleted."
                 }
             },
             "unsaved": {
