@@ -26,7 +26,7 @@ import {
     LuTimer,
     LuWorkflow,
 } from 'react-icons/lu';
-import { SCREEN_TITLES, type ScreenKind } from '@/features/tabs/core/screens';
+import { HIDDEN_SCREENS, SCREEN_TITLES, type ScreenKind } from '@/features/tabs/core/screens';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
 
 // The left menu (#1610): the 148 build's nine groups and names, without Equipment and Query assistant.
@@ -95,7 +95,7 @@ export const SCREEN_ICONS: Readonly<Record<ScreenKind, IconType>> = {
     collect: LuActivity,
 };
 
-export const NAV_GROUPS: readonly NavGroup[] = [
+const ALL_GROUPS: readonly NavGroup[] = [
     {
         title: 'Workspace',
         items: [screen('home', SCREEN_ICONS.home), screen('library', SCREEN_ICONS.library, 'LIBRARY'), screen('history', SCREEN_ICONS.history)],
@@ -137,6 +137,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     { title: 'Manage', items: [panel('sec', 'Security', LuShieldCheck, 'KEY')] },
     { title: 'Help', items: [panel('ref', 'Reference', LuBookOpen, 'REFERENCE')] },
 ];
+
+export const NAV_GROUPS: readonly NavGroup[] = ALL_GROUPS.map((aGroup) => ({
+    ...aGroup,
+    items: aGroup.items.filter((aItem) => aItem.opens !== 'screen' || !HIDDEN_SCREENS.includes(aItem.key)),
+}));
 
 /** Every item, in menu order. */
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((aGroup) => aGroup.items);

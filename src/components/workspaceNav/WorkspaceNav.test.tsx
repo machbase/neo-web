@@ -86,8 +86,8 @@ it('opens a screen as one tab, its list with it, and closes only the new list wh
     expect(panel()).toBe('');
     fireEvent.click(item('My workspace'));
     expect(panel()).toBe('LIBRARY');
-    fireEvent.click(item('Query history'));
-    expect(activeBoard()?.type).toBe('history');
+    fireEvent.click(item('Load history'));
+    expect(activeBoard()?.type).toBe('loads');
     expect(panel()).toBe('');
     // an existing panel stays open whichever item is picked
     fireEvent.click(screen.getByTestId('gnb-item-EXPLORER'));
@@ -143,15 +143,23 @@ it('finds a menu with Ctrl K, but leaves the key to an editor, a terminal and a 
 
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     const sInput = screen.getByRole('combobox');
-    fireEvent.change(sInput, { target: { value: 'query' } });
-    expect(screen.getAllByRole('option').map((aOption) => aOption.textContent)).toEqual(['Query history']);
+    fireEvent.change(sInput, { target: { value: 'load' } });
+    expect(screen.getAllByRole('option').map((aOption) => aOption.textContent)).toEqual(['Load history']);
     fireEvent.keyDown(sInput, { key: 'Enter' });
     expect(screen.queryByTestId('workspace-nav-find')).toBeNull();
-    expect(activeBoard()?.type).toBe('history');
+    expect(activeBoard()?.type).toBe('loads');
 
     fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     expect(screen.queryByTestId('workspace-nav-find')).toBeNull();
+});
+
+it('leaves the hidden query history out of the menu and quick find', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'Query history' })).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'query history' } });
+    expect(screen.queryByRole('option')).toBeNull();
 });
 
 it('moves through the menu with the arrow keys, Home and End, and folds a group', () => {
@@ -186,7 +194,7 @@ describe('localized workspace navigation', () => {
         const labels = within(screen.getByTestId('workspace-nav')).getAllByRole('button').map(button => button.textContent);
         expect(labels).toEqual(expect.arrayContaining([
             '작업 공간', '데이터', '수집', '분석', '시각화', '모니터링', '개발', '관리', '도움말',
-            '홈', '내 작업 공간', '쿼리 이력', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 이력', '분석 스튜디오', '시스템 상태', '수집 상태',
+            '홈', '내 작업 공간', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 이력', '분석 스튜디오', '시스템 상태', '수집 상태',
             'SQL 편집기', 'TQL 편집기', '워크시트', '태그 분석기', '대시보드',
         ]));
         const t = i18n.getFixedT('ko');
@@ -204,20 +212,20 @@ describe('localized workspace navigation', () => {
         setup();
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
         const input = screen.getByRole('combobox');
-        fireEvent.change(input, { target: { value: ' QuErY ' } });
-        for (const [code, title] of [['ko', '쿼리 이력'], ['ja', 'クエリ履歴'], ['zh', '查询历史'], ['en', 'Query history']]) {
+        fireEvent.change(input, { target: { value: ' LoAd ' } });
+        for (const [code, title] of [['ko', '적재 이력'], ['ja', '読み込み履歴'], ['zh', '加载历史'], ['en', 'Load history']]) {
             await changeLanguage(code);
-            expect(input).toHaveValue(' QuErY ');
+            expect(input).toHaveValue(' LoAd ');
             expect(screen.getByRole('option')).toHaveTextContent(title);
         }
         fireEvent.keyDown(input, { key: 'Enter' });
-        expect(activeBoard()?.type).toBe('history');
+        expect(activeBoard()?.type).toBe('loads');
     });
 
     it.each([
         ['ko', '상태', 'collect'],
-        ['ja', '履歴', 'loads'],
-        ['zh', '历史', 'loads'],
+        ['ja', 'エディター', 'tql'],
+        ['zh', '编辑器', 'tql'],
     ])('leaves the search keys to the %s input method until composition ends', async (code, query, second) => {
         setup();
         await changeLanguage(code);
@@ -248,10 +256,10 @@ describe('localized workspace navigation', () => {
 
     it('opens a translated search result by its original identity and keeps tool names out of the translation', async () => {
         setup();
-        fireEvent.click(item('Query history'));
-        const historyId = sLatest.selectedTabId;
+        fireEvent.click(item('Load history'));
+        const loadsId = sLatest.selectedTabId;
         await changeLanguage('ko');
-        for (const [query, type] of [['쿼리 이력', 'history'], ['내 작업 공간', 'library'], ['SQL 편집기', 'sql']]) {
+        for (const [query, type] of [['적재 이력', 'loads'], ['내 작업 공간', 'library'], ['SQL 편집기', 'sql']]) {
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
             const field = screen.getByRole('combobox');
             fireEvent.change(field, { target: { value: query } });
@@ -259,7 +267,7 @@ describe('localized workspace navigation', () => {
             expect(screen.getAllByRole('option')[0]).toHaveTextContent(query);
             fireEvent.keyDown(field, { key: 'Enter' });
             expect(activeBoard()?.type).toBe(type);
-            if (type === 'history') expect(sLatest.selectedTabId).toBe(historyId);
+            if (type === 'loads') expect(sLatest.selectedTabId).toBe(loadsId);
             if (type === 'library') expect(panel()).toBe('LIBRARY');
         }
         expect(activeBoard()?.name).toBe('SQL editor');

@@ -1,4 +1,5 @@
 import { toEpochMs } from '@/components/newBoard/serverMetrics';
+import { HIDDEN_SCREENS } from '@/features/tabs/core/screens';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes, historyErrorText, sqlHistoryText } from '@/utils/sqlHistoryText';
 import { accountName, findOwnTable, hasOwnTable, ownTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
@@ -267,8 +268,9 @@ const cleanRuns = async (aRecording: Recording) => {
         await runStatement(`DELETE FROM ${queryHistoryTable()} WHERE STARTED_AT < FROM_TIMESTAMP(${Math.floor(sPastMs) + 1}000000)`);
 };
 
-/** Keeps a run of the SQL editor, when the table is there. Never rejects: the statement has run, whether it could be recorded or not. */
+/** Keeps a run of the SQL editor, when the table is there and the screen is not hidden. Never rejects: the statement has run, whether it could be recorded or not. */
 export const recordQueryRun = async (aRun: EditorRun): Promise<void> => {
+    if (HIDDEN_SCREENS.includes('history')) return;
     const sMine = recording();
     const sKnown = sMine.phaseColumns !== undefined;
     try {

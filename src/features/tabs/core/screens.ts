@@ -9,6 +9,9 @@ export const SCREEN_KINDS = ['home', 'library', 'history', 'catalog', 'stages', 
 
 export type ScreenKind = (typeof SCREEN_KINDS)[number];
 
+/** Screens that are kept but not offered: not in the menu nor in quick find. While `history` is here the SQL runs are not recorded either. */
+export const HIDDEN_SCREENS: readonly ScreenKind[] = ['history'];
+
 /** A screen keeps nothing in its tab yet. */
 export type ScreenPageState = Readonly<Record<string, never>>;
 

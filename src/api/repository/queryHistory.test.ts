@@ -4,6 +4,13 @@ const mockFetch = jest.fn();
 const mockUser = jest.fn();
 jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockFetch(aConfig) }));
 jest.mock('@/utils', () => ({ getUserName: () => mockUser() }));
+const mockHidden: string[] = [];
+jest.mock('@/features/tabs/core/screens', () => ({
+    ...jest.requireActual('@/features/tabs/core/screens'),
+    get HIDDEN_SCREENS() {
+        return mockHidden;
+    },
+}));
 
 const FROM = 1765206000000;
 const ROW = ['a', 1766370000000000000, 'Completed', 'sql', 'SELECT ?', 1, null, 'MACHBASEDB', 'trend.sql', 'Asia/Seoul', 38.2, 24, 1, 1800];
@@ -132,6 +139,15 @@ describe('recording a run of the SQL editor', () => {
     beforeEach(() => {
         globalThis.crypto ??= {} as Crypto;
         (globalThis.crypto as any).getRandomValues ??= (aBytes: Uint8Array) => aBytes.map((_, i) => i);
+    });
+
+    it('asks the server nothing while the screen is hidden', async () => {
+        answer();
+        mockHidden.push('history');
+        const { record } = await page();
+        await record(RUN);
+        mockHidden.length = 0;
+        expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it('makes no table: without one nothing is kept, and nothing is said', async () => {
