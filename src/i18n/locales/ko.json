@@ -10034,6 +10034,12 @@
                 "title": "버전",
                 "count": {
                     "label": "버전 {{number}}"
+                },
+                "total": {
+                    "label": "{{countText}}개"
+                },
+                "close": {
+                    "aria-label": "버전 목록 닫기"
                 }
             },
             "restored": {

@@ -168,6 +168,10 @@ it('keeps the versions out of sight until they are asked for, and a version alon
     expect(screen.getByTestId('library-versions')).toBeInTheDocument();
     expect(screen.queryByTestId('library-look-content')).toBeNull();
     expect(row(1)).toHaveTextContent('First saved');
+    // closed from the list, the focus is on what opens it again
+    await click('library-versions-close');
+    expect(screen.queryByTestId('library-versions')).toBeNull();
+    expect(screen.getByTestId('library-show-versions')).toHaveFocus();
 });
 
 it('names the panels a dashboard version changed, and shows only those', async () => {

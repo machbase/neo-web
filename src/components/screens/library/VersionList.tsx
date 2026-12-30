@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { LuX } from 'react-icons/lu';
 import type { WorkspaceDocChange } from '@/api/repository/workspaceDocs';
+import { Button } from '@/design-system/components';
 import { formatClock, formatCount, formatDay, lastDays } from '../history/historyModel';
 import { isParted, partName } from './documentParts';
 import { describeChange, markOf, type VersionChange } from './compareVersions';
@@ -66,10 +68,11 @@ export interface VersionListProps {
     /** The version on screen. */
     revision: number;
     onSelect: (aRevision: number) => void;
+    onClose: () => void;
 }
 
 /** The versions by day, each with how much it changed. What is the same on every row is left out: a second line says what is not. */
-export const VersionList = ({ kind, changes, amounts, revision, onSelect }: VersionListProps) => {
+export const VersionList = ({ kind, changes, amounts, revision, onSelect, onClose }: VersionListProps) => {
     const { t } = useTranslation();
     const sDays = lastDays(Date.now(), 2);
     const dayOf = (aAt: number) => Math.min(new Date(aAt).setHours(0, 0, 0, 0), sDays[1]);
@@ -84,38 +87,45 @@ export const VersionList = ({ kind, changes, amounts, revision, onSelect }: Vers
 
     return (
         <aside className={styles.versions} aria-label={t('workspace.library.versions.title')} data-testid="library-versions">
-            {sGroups.map(({ day, rows }) => (
-                <section key={rows[0].revision} aria-label={formatDay(day, sDays)}>
-                    <h4>{formatDay(day, sDays)}</h4>
-                    {rows.map((aRow) => {
-                        const sAmount = amounts.get(aRow.revision) ?? { state: 'pending' };
-                        const sNote = actionNote(aRow, t);
-                        return (
-                            <button
-                                key={aRow.revision}
-                                type="button"
-                                className={isParted(kind) ? styles.named : undefined}
-                                aria-current={aRow.revision === revision || undefined}
-                                aria-label={[
-                                    `v${aRow.revision}`,
-                                    `${formatDay(day, sDays)} ${formatClock(aRow.at)}`,
-                                    sNote,
-                                    describeChange(sAmount, t),
-                                ]
-                                    .filter(Boolean)
-                                    .join(', ')}
-                                onClick={() => onSelect(aRow.revision)}
-                                data-testid={`library-version-${aRow.revision}`}
-                            >
-                                <strong>{`v${aRow.revision}`}</strong>
-                                <time>{formatClock(aRow.at)}</time>
-                                <Amount change={sAmount} most={sMost} isParts={isParted(kind)} />
-                                {sNote ? <small>{sNote}</small> : null}
-                            </button>
-                        );
-                    })}
-                </section>
-            ))}
+            <header>
+                <h3>{t('workspace.library.versions.title')}</h3>
+                <span>{t('workspace.library.versions.total.label', { countText: formatCount(changes.length) })}</span>
+                <Button variant="ghost" size="icon" icon={<LuX size={16} />} aria-label={t('workspace.library.versions.close.aria-label')} onClick={onClose} data-testid="library-versions-close" />
+            </header>
+            <div>
+                {sGroups.map(({ day, rows }) => (
+                    <section key={rows[0].revision} aria-label={formatDay(day, sDays)}>
+                        <h4>{formatDay(day, sDays)}</h4>
+                        {rows.map((aRow) => {
+                            const sAmount = amounts.get(aRow.revision) ?? { state: 'pending' };
+                            const sNote = actionNote(aRow, t);
+                            return (
+                                <button
+                                    key={aRow.revision}
+                                    type="button"
+                                    className={isParted(kind) ? styles.named : undefined}
+                                    aria-current={aRow.revision === revision || undefined}
+                                    aria-label={[
+                                        `v${aRow.revision}`,
+                                        `${formatDay(day, sDays)} ${formatClock(aRow.at)}`,
+                                        sNote,
+                                        describeChange(sAmount, t),
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                    onClick={() => onSelect(aRow.revision)}
+                                    data-testid={`library-version-${aRow.revision}`}
+                                >
+                                    <strong>{`v${aRow.revision}`}</strong>
+                                    <time>{formatClock(aRow.at)}</time>
+                                    <Amount change={sAmount} most={sMost} isParts={isParted(kind)} />
+                                    {sNote ? <small>{sNote}</small> : null}
+                                </button>
+                            );
+                        })}
+                    </section>
+                ))}
+            </div>
         </aside>
     );
 };

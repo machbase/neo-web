@@ -329,6 +329,11 @@ export const LibraryScreen = () => {
         }
         setHasVersions(!sHasVersions);
     };
+    /** From the list itself: the focus goes to the button that opens it again. */
+    const closeVersions = () => {
+        toggleVersions();
+        document.querySelector<HTMLElement>('[data-testid="library-show-versions"]')?.focus();
+    };
     /** A version is picked to see what it changed, unless it is being compared with the latest. */
     const pickVersion = (aRevision: number) => {
         doc.select(aRevision);
@@ -527,7 +532,7 @@ export const LibraryScreen = () => {
                     </div>
                 )}
             </section>
-            {sHasVersions && view ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={pickVersion} /> : null}
+            {sHasVersions && view ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={pickVersion} onClose={closeVersions} /> : null}
             {view && sDialog?.kind === 'delete' && sDialog.id === view.id ? <DeleteModal pDoc={view} pOnDelete={() => handleDelete(view)} pOnClose={() => setDialog(undefined)} /> : null}
             {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveModal moved={{ kind: 'doc', id: sSummary.id }} name={sSummary.name} onClose={() => setDialog(undefined)} /> : null}
             {sDialog?.kind === 'export' && sDialog.id === currentId ? <SaveResultModal source={sDialog.source} onClose={() => setDialog(undefined)} /> : null}

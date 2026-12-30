@@ -10032,6 +10032,12 @@
                 "title": "バージョン履歴",
                 "count": {
                     "label": "バージョン {{number}}"
+                },
+                "total": {
+                    "label": "{{countText}} 件"
+                },
+                "close": {
+                    "aria-label": "バージョン一覧を閉じる"
                 }
             },
             "restored": {

@@ -10058,6 +10058,12 @@
                 "title": "Versions",
                 "count": {
                     "label": "Versions {{number}}"
+                },
+                "total": {
+                    "label": "{{countText}}"
+                },
+                "close": {
+                    "aria-label": "Close version list"
                 }
             },
             "restored": {

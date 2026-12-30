@@ -10041,6 +10041,12 @@
                 "title": "版本历史",
                 "count": {
                     "label": "版本 {{number}}"
+                },
+                "total": {
+                    "label": "{{countText}} 个"
+                },
+                "close": {
+                    "aria-label": "关闭版本列表"
                 }
             },
             "restored": {

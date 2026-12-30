@@ -292,14 +292,55 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     --how-fill: #{t.$error-main};
 }
 
+// in a well as the content is, so that it is told from it
 .versions {
+    @include well;
+    display: flex;
     flex: 0 0 264px;
+    flex-direction: column;
     box-sizing: border-box;
     min-height: 0;
-    margin-left: 8px;
-    padding: 8px 8px $edge;
-    overflow: auto;
-    scrollbar-width: thin;
+    margin: 6px $edge $edge 12px;
+    padding: 8px;
+
+    header {
+        display: flex;
+        flex: none;
+        gap: 8px;
+        align-items: center;
+        height: 32px;
+        padding-left: 8px;
+
+        span {
+            flex: 1;
+            color: t.$text-tertiary;
+            font-size: 12px;
+        }
+
+        > button {
+            flex: none;
+            width: 28px;
+            min-width: 0;
+            height: 28px;
+            min-height: 0;
+            padding: 0;
+        }
+    }
+
+    h3 {
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    // the list alone scrolls, under its title
+    > div {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        scrollbar-width: thin;
+    }
 
     h4 {
         margin: 0;
@@ -314,7 +355,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         padding-top: 2px;
     }
 
-    button {
+    section button {
         display: grid;
         grid-template-columns: 28px 40px minmax(0, 1fr) auto;
         gap: 0 8px;
@@ -864,7 +905,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     .versions {
         flex-basis: 200px;
 
-        button {
+        section button {
             grid-template-columns: 26px 36px minmax(0, 1fr) auto;
         }
 
@@ -903,7 +944,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 
     .versions {
-        margin-right: 8px;
+        margin-left: $edge;
+
+        > div {
+            overflow: visible;
+        }
     }
 }
 
