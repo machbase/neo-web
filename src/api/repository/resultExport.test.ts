@@ -54,3 +54,20 @@ it('does not look into a stage it can only write to', async () => {
     await expect(exportToStage(statement('SELECT 1'), { ...target, stage: { stage: 'SYS.OUTS', canRead: false } })).resolves.toEqual({ ok: true, size: undefined });
     expect(look).not.toHaveBeenCalled();
 });
+
+it('asks for the whole result, with nothing that pages or cuts it', async () => {
+    run.mockResolvedValue(DONE);
+    await exportToStage(statement('SELECT 1', { named: { a: '1' } }), target);
+    expect(run.mock.calls[0][0]).not.toMatch(/DROP\(|TAKE\(/);
+    expect(run.mock.calls[0][0]).toMatch(/^SQL\(`COPY \([\s\S]+FORMAT PARQUET`, ?.+\)\nJSON\(\)$/);
+});
+
+it.each([
+    ['50,000 rows rollup executed.', 50000],
+    ['a row rollup executed.', 1],
+    ['no rows rollup executed.', 0],
+    ['executed.', undefined],
+])('tells how many rows were written: %s', async (aMessage, rows) => {
+    run.mockResolvedValue({ status: 200, data: { success: true, data: { columns: ['MESSAGE'], rows: [[aMessage]] } } });
+    await expect(exportToStage(statement('SELECT 1'), target)).resolves.toEqual({ ok: true, size: undefined, rows });
+});

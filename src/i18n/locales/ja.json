@@ -10872,8 +10872,12 @@
                     "body": "読み書き用に登録されたステージへの書き込み権限が必要です。"
                 },
                 "folder": {
-                    "label": "フォルダー",
+                    "label": "ステージ内のフォルダー",
                     "placeholder": "最上位フォルダー",
+                    "hint": "既にあるフォルダーのみ使えます。",
+                    "search": {
+                        "placeholder": "フォルダーを検索"
+                    },
                     "error": "このフォルダー名は使えません。"
                 },
                 "name": {
@@ -14121,6 +14125,12 @@
                 },
                 "first-rows": {
                     "label_other": "先頭 {{count}} 行"
+                },
+                "first-of": {
+                    "label_other": "先頭 {{shownText}} 行 / 全 {{countText}} 行"
+                },
+                "counting": {
+                    "label_other": "先頭 {{count}} 行 · 全体の行数を確認中…"
                 },
                 "unchanged": {
                     "label": "{{ms}} ms · ファイルは変更されません"

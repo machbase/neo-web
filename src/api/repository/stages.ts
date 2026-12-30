@@ -156,6 +156,19 @@ export const listStageLevel = (aStage: string, aFolder: string, aFrom = 0) =>
         };
     });
 
+/** Paths from the stage's folder, without a slash at their end. */
+export type StageFolders = readonly string[];
+const LISTED_FOLDERS = 2000;
+
+/** Every folder of a stage, one in another too, empty or not; undefined when there are more than are listed. */
+export const listStageFolders = (aStage: string) =>
+    answer(async (): Promise<StageFolders | undefined> => {
+        const sRows = await readRows(
+            `SELECT RELATIVE_PATH FROM READ(${sqlString(`@${aStage}/`)}, 'stage.recursive=true') WHERE ENTRY_TYPE = 'DIRECTORY' ORDER BY RELATIVE_PATH LIMIT ${LISTED_FOLDERS + 1}`,
+        );
+        return sRows.length > LISTED_FOLDERS ? undefined : sRows.map(([aPath]) => String(aPath).replace(/\/$/, ''));
+    });
+
 export type StagePermission = 'READ' | 'WRITE';
 export interface StageGrant {
     grantor: string;

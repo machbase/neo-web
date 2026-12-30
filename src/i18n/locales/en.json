@@ -10912,8 +10912,12 @@
                     "body": "It must be registered for reading and writing, and you need permission to write to it."
                 },
                 "folder": {
-                    "label": "Folder",
+                    "label": "Folder in the stage",
                     "placeholder": "Top folder",
+                    "hint": "Only a folder that exists can be used.",
+                    "search": {
+                        "placeholder": "Search folders"
+                    },
                     "error": "This folder cannot be used."
                 },
                 "name": {
@@ -14208,6 +14212,14 @@
                 "first-rows": {
                     "label_one": "First {{count}} row",
                     "label_other": "First {{count}} rows"
+                },
+                "first-of": {
+                    "label_one": "First {{shownText}} of {{countText}} row",
+                    "label_other": "First {{shownText}} of {{countText}} rows"
+                },
+                "counting": {
+                    "label_one": "First {{count}} row · Counting all rows…",
+                    "label_other": "First {{count}} rows · Counting all rows…"
                 },
                 "unchanged": {
                     "label": "{{ms}} ms · The file is not changed"

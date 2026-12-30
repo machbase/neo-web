@@ -10874,8 +10874,12 @@
                     "body": "읽기와 쓰기로 등록한 스테이지에 쓰기 권한이 있어야 합니다."
                 },
                 "folder": {
-                    "label": "폴더",
+                    "label": "스테이지 안 폴더",
                     "placeholder": "맨 위 폴더",
+                    "hint": "이미 있는 폴더만 쓸 수 있습니다.",
+                    "search": {
+                        "placeholder": "폴더 검색"
+                    },
                     "error": "쓸 수 없는 폴더 이름입니다."
                 },
                 "name": {
@@ -14123,6 +14127,12 @@
                 },
                 "first-rows": {
                     "label_other": "처음 {{count}}행"
+                },
+                "first-of": {
+                    "label_other": "처음 {{shownText}}행 / 전체 {{countText}}행"
+                },
+                "counting": {
+                    "label_other": "처음 {{count}}행 · 전체 행 수 확인 중…"
                 },
                 "unchanged": {
                     "label": "{{ms}} ms · 원본 파일은 바뀌지 않습니다"

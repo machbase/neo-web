@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { LuBoxes, LuFileText, LuFolder, LuPlus, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
-import { stageFileQuery } from '@/api/repository/stages';
+import { countStageRows, stageFileQuery } from '@/api/repository/stages';
 import { chooseFromList } from '@/components/workspaceNav/useNavActions';
 import { Button, Screen } from '@/design-system/components';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
@@ -11,6 +11,7 @@ import { gStageTarget, isStageFolder } from '@/recoil/stages';
 import { useShortTime } from '@/utils/shortTime';
 import { formatCount } from './catalog/catalogModel';
 import { DataGrid } from './catalog/DataGrid';
+import { answered, useRead } from './catalog/useRead';
 import { formatSize } from './history/historyModel';
 import { MonitorTabs } from './monitor/MonitorTabs';
 import { StageModal } from './shared/StageModal';
@@ -200,6 +201,9 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
     const { stage, path, format, size, modified } = file;
     const [sTab, setTab] = useState<Tab>('data');
     const rows = useFileHead(format ? versionOf(file) : null, file, ROWS);
+    // the rows shown may not be all: a large text file takes a while to count, and they do not wait for it
+    const sIsPart = (rows.data?.rows.length ?? 0) >= ROWS;
+    const total = useRead(sIsPart ? versionOf(file) : null, () => answered(countStageRows({ ...file, holds: rows.data?.holds })));
     const sIsReadOnly = useStages().folderOf(file)?.isWritable === false;
     const sName = `@${stage}/${path}`;
     // what each one is, is in the line's tooltip
@@ -238,9 +242,11 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
                     )}
                     <footer className={catalog.foot}>
                         <span>
-                            {sRows.length < ROWS
+                            {!sIsPart || total.data === ROWS
                                 ? t('workspace.controls.table-rows.label', { count: sRows.length, countText: formatCount(sRows.length) })
-                                : t('workspace.stages.file.first-rows.label', { count: ROWS })}
+                                : total.data !== undefined
+                                  ? t('workspace.stages.file.first-of.label', { count: total.data, shownText: formatCount(ROWS), countText: formatCount(total.data) })
+                                  : t(total.loading ? 'workspace.stages.file.counting.label' : 'workspace.stages.file.first-rows.label', { count: ROWS })}
                         </span>
                         <span className={catalog.space} />
                         <span>{t('workspace.stages.file.unchanged.label', { ms: Math.max(1, Math.round(ms)) })}</span>

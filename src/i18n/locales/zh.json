@@ -10881,8 +10881,12 @@
                     "body": "需要对注册为可读写的暂存区拥有写入权限。"
                 },
                 "folder": {
-                    "label": "文件夹",
+                    "label": "暂存区中的文件夹",
                     "placeholder": "顶层文件夹",
+                    "hint": "只能使用已有的文件夹。",
+                    "search": {
+                        "placeholder": "搜索文件夹"
+                    },
                     "error": "无法使用此文件夹名称。"
                 },
                 "name": {
@@ -14130,6 +14134,12 @@
                 },
                 "first-rows": {
                     "label_other": "前 {{count}} 行"
+                },
+                "first-of": {
+                    "label_other": "前 {{shownText}} 行 / 共 {{countText}} 行"
+                },
+                "counting": {
+                    "label_other": "前 {{count}} 行 · 正在统计总行数…"
                 },
                 "unchanged": {
                     "label": "{{ms}} ms · 文件不会更改"

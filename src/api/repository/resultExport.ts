@@ -1,6 +1,6 @@
 import { getChartRequestFailureDetails, getFileRequestFailure } from '@/utils/fileRequestResult';
 import { sqlString } from '@/utils/queryText';
-import { SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, type STATEMENT_TYPE } from '@/utils/sqlFormatter';
+import { sqlExecuteFormatter, type STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { getTqlChart } from './machiot';
 import { readStageEntry, type Stage } from './stages';
 
@@ -45,8 +45,16 @@ export const copySql = (aSql: string, { stage, path, format }: ExportTarget) =>
     `COPY (\n${aSql.trim().replace(/;\s*$/, '')}\n)\nTO FILE ${sqlString(`@${stage.stage}/${path}`)}\nFORMAT ${format.id.toUpperCase()}`;
 
 /** taken: a file has that name, and COPY never writes over one; unanswered: whether it was made is not known. */
-export type ExportResult = { ok: true; /** In bytes; undefined where this account cannot look. */ size?: number } | { ok: false; cause: 'taken' | 'unanswered' } | { ok: false; cause: 'refused'; reason: string };
+export type ExportResult = { ok: true; /** In bytes; undefined where this account cannot look. */ size?: number; /** How many the server says it wrote. */ rows?: number } | { ok: false; cause: 'taken' | 'unanswered' } | { ok: false; cause: 'refused'; reason: string };
 
+/** `50,000 rows …`, `a row …` or `no rows …`, as the server words what a statement did; undefined for any other word. */
+const rowsWritten = (aMessage: unknown) => {
+    const sCount = /^(no|a|[\d,]+) rows?\b/.exec(String(aMessage ?? ''))?.[1];
+    if (!sCount) return undefined;
+    return sCount === 'no' ? 0 : sCount === 'a' ? 1 : Number(sCount.replace(/,/g, ''));
+};
+
+/** The engine runs the query to its end and writes the file itself: no row of it comes here. */
 export const exportToStage = async (aStatement: STATEMENT_TYPE, aTarget: ExportTarget): Promise<ExportResult> => {
     const { stage, path } = aTarget;
     const look = async () => {
@@ -55,8 +63,8 @@ export const exportToStage = async (aStatement: STATEMENT_TYPE, aTarget: ExportT
     };
     if (await look()) return { ok: false, cause: 'taken' };
     // the way the query itself was run: what its `-- env:` lines say goes for the file too
-    const sAnswer: any = await getTqlChart(sqlBasicFormatter(copySql(aStatement.text, aTarget), 1, '2006-01-02 15:04:05', 'UTC', SQL_EDITOR_PAGE_SIZE, aStatement.env));
-    if (sAnswer?.status === 200 && sAnswer.data?.success) return { ok: true, size: (await look())?.size };
+    const sAnswer: any = await getTqlChart(sqlExecuteFormatter(copySql(aStatement.text, aTarget), aStatement.env));
+    if (sAnswer?.status === 200 && sAnswer.data?.success) return { ok: true, size: (await look())?.size, rows: rowsWritten(sAnswer.data.data?.rows?.[0]?.[0]) };
     if (getFileRequestFailure(sAnswer)?.transport) return { ok: false, cause: 'unanswered' };
     return { ok: false, cause: 'refused', reason: getChartRequestFailureDetails(sAnswer)?.reason ?? '' };
 };

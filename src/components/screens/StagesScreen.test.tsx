@@ -20,7 +20,7 @@ jest.mock('./catalog/DataGrid', () => ({ DataGrid: ({ rows }: any) => <pre data-
 const mockIsAdmin = jest.fn(() => true);
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/importJobs', () => ({ ...jest.requireActual('@/api/repository/importJobs'), listImportJobs: jest.fn() }));
-jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn(), readStageEntry: jest.fn(), findStageEntries: jest.fn(), listStageLevel: jest.fn(), listStageGrants: jest.fn() }));
+jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn(), readStageEntry: jest.fn(), findStageEntries: jest.fn(), listStageLevel: jest.fn(), listStageGrants: jest.fn(), countStageRows: jest.fn() }));
 jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), readFileHead: jest.fn() }));
 
 const mockStages = stages.listStages as jest.Mock;
@@ -84,6 +84,31 @@ it('shows the first file that can be read, and leaves word for the tools', async
     expect(asked()).toEqual([[sFile], [sFile]]);
     fireEvent.click(screen.getByTestId('stage-file-sql'));
     expect(mockOpenEditor).toHaveBeenCalledWith('sql', { name: 'motor.sql', code: stages.stageFileQuery(sFile) });
+});
+
+it('says how many rows there are in all when it shows only the first', async () => {
+    const mockCount = stages.countStageRows as jest.Mock;
+    let tell!: (aValue: unknown) => void;
+    mockCount.mockReturnValue(new Promise((aResolve) => (tell = aResolve)));
+    mockRows.mockResolvedValue({ columns: ['v'], types: ['double'], rows: Array.from({ length: 200 }, (_, i) => [i]), ms: 2, holds: 'csv' });
+    const { unmount } = show();
+    expect(await screen.findByText('First 200 rows · Counting all rows…')).toBeTruthy();
+    expect(screen.getByTestId('grid')).toBeTruthy();
+    expect(mockCount).toHaveBeenCalledWith(expect.objectContaining({ path: 'motor.csv', holds: 'csv' }));
+    await act(async () => tell({ ok: true, data: 50000 }));
+    expect(screen.getByText('First 200 of 50,000 rows')).toBeTruthy();
+    unmount();
+
+    mockCount.mockResolvedValue({ ok: true, data: 200 });
+    const next = show();
+    expect(await screen.findByText('200 rows')).toBeTruthy();
+    next.unmount();
+
+    // it is only a note: the rows stay when it cannot be told
+    mockCount.mockResolvedValue({ ok: false, reason: 'IO_ERROR' });
+    show();
+    expect(await screen.findByText('First 200 rows')).toBeTruthy();
+    expect(screen.getByTestId('grid')).toBeTruthy();
 });
 
 it('tells the last load of a file to an account other than SYS too, from its own loads', async () => {

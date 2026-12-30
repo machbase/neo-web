@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuDownload, LuLayers } from 'react-icons/lu';
 import { canCopy, copySql, exportToStage, EXPORT_FORMATS, type ExportFormat, type ExportTarget } from '@/api/repository/resultExport';
-import { listStages, type Stage } from '@/api/repository/stages';
+import { listStageFolders, listStages, type Stage, type StageFolders } from '@/api/repository/stages';
 import { CodeView } from '@/components/monaco/CodeView';
 import { Alert, Button, Dropdown, Input, Modal, Toast } from '@/design-system/components';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
@@ -12,6 +12,7 @@ import { formatCount, formatSize } from '../history/historyModel';
 import { failureText, stageLabel } from '../stages/stageModel';
 import { useFileActions } from '../stages/useFileActions';
 import { DocumentDialog } from './DocumentDialog';
+import { StageFolderField } from './StageFolderField';
 import { downloadText, sameNames, tableText } from './tableText';
 import type { TableData } from './tqlOutput';
 import type { TimeSetting } from './tqlTime';
@@ -54,6 +55,8 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
     const [sUnlisted, setUnlisted] = useState('');
     const [sStage, setStage] = useState('');
     const [sFolder, setFolder] = useState('');
+    /** What was read of a stage's folders; none when they cannot all be told. */
+    const [sFolders, setFolders] = useState<{ stage: string; list?: StageFolders }>();
     const [sName, setName] = useState(source.name);
     /** The keys of what is wrong. */
     const [sErrors, setErrors] = useState<{ name?: string; folder?: string }>({});
@@ -80,6 +83,20 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const sCanList = !!sStages?.find(({ stage }) => stage === sStage)?.canRead;
+    useEffect(() => {
+        if (!sStage || !sCanList) return;
+        let isCurrent = true;
+        void listStageFolders(sStage)
+            .then((aResult) => isCurrent && setFolders({ stage: sStage, list: aResult.ok ? aResult.data : undefined }))
+            .catch(() => undefined);
+        return () => {
+            isCurrent = false;
+        };
+    }, [sStage, sCanList]);
+    const sRead = sFolders?.stage === sStage ? sFolders : undefined;
+    const sIsTyped = !!sStage && (!sCanList || (!!sRead && !sRead.list));
+
     const sIsStage = sPlace === 'stage';
     /** Why a format cannot be had there. */
     const isOffered = (aFormat: ExportFormat) => sIsStage || (statement ? aFormat.id === 'csv' : !!aFormat.isText);
@@ -99,7 +116,7 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
     const sPicked = sStages?.find(({ stage }) => stage === sStage);
     const sBare = sName.trim().toLowerCase().endsWith(sFormat.ending) ? sName.trim().slice(0, -sFormat.ending.length) : sName.trim();
     const sFile = `${sBare}${sFormat.ending}`;
-    const sPath = [...sFolder.split('/').map((aPart) => aPart.trim()).filter(Boolean), sFile].join('/');
+    const sPath = [...(sIsTyped ? sFolder.split('/').map((aPart) => aPart.trim()) : [sFolder]).filter(Boolean), sFile].join('/');
     const sTarget: ExportTarget | undefined = sPicked && { stage: sPicked, path: sPath, format: sFormat };
     // a CSV can have two columns of a name; the others cannot, and COPY takes none
     const sSame = sIsStage || sFormat.id.startsWith('json') ? sameNames(table.columns) : [];
@@ -108,7 +125,7 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
         if (sIsBusy) return;
         const sFound = {
             name: !sBare ? 'workspace.library.name.error' : NOT_IN_NAMES.test(sBare) ? 'workspace.library.export.name-letters.error' : undefined,
-            folder: sIsStage && (/[\\:*?"<>|\p{Cc}]/u.test(sFolder) || sFolder.split('/').some((aPart) => /^\.+$/.test(aPart.trim()))) ? 'workspace.library.export.folder.error' : undefined,
+            folder: sIsStage && sIsTyped && (/[\\:*?"<>|\p{Cc}]/u.test(sFolder) || sFolder.split('/').some((aPart) => /^\.+$/.test(aPart.trim()))) ? 'workspace.library.export.folder.error' : undefined,
         };
         setErrors(sFound);
         setRefusal(undefined);
@@ -141,10 +158,14 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
             const sCanLook = sTarget.stage.canRead;
             showTranslatedToast(
                 Toast.success,
-                (t) =>
-                    sResult.size === undefined
-                        ? t('workspace.library.export.success', { file: sWhere })
-                        : t('workspace.library.export.sized.success', { file: sWhere, size: formatSize(sResult.size) }),
+                (t) => {
+                    const { rows, size } = sResult;
+                    const sFacts = [
+                        ...(rows === undefined ? [] : [t('workspace.controls.table-rows.label', { count: rows, countText: formatCount(rows) })]),
+                        ...(size === undefined ? [] : [formatSize(size)]),
+                    ].join(', ');
+                    return sFacts ? t('workspace.library.export.sized.success', { file: sWhere, size: sFacts }) : t('workspace.library.export.success', { file: sWhere });
+                },
                 {
                     id: 'library-export',
                     duration: 8000,
@@ -251,6 +272,7 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
                                 options={(sStages ?? []).map(({ stage }) => ({ value: stage, label: stageLabel(stage) }))}
                                 value={sStage}
                                 onChange={(aStage: string) => {
+                                    if (aStage !== sStage) setFolder('');
                                     setStage(aStage);
                                     setErrors({});
                                     setRefusal(undefined);
@@ -261,17 +283,17 @@ export const SaveResultModal = ({ source, onClose }: { source: ExportSource; onC
                                     <Dropdown.List />
                                 </Dropdown.Menu>
                             </Dropdown.Root>
-                            <Input
+                            <StageFolderField
                                 id={`${sId}-folder`}
-                                label={t('workspace.library.export.folder.label')}
-                                fullWidth
-                                autoComplete="off"
-                                placeholder={t('workspace.library.export.folder.placeholder')}
                                 value={sFolder}
+                                folders={sIsTyped ? 'unlisted' : sRead?.list}
                                 disabled={sIsBusy}
                                 error={sErrors.folder && t(sErrors.folder)}
-                                onChange={(aEvent) => setFolder(aEvent.target.value)}
-                                data-testid="library-export-folder"
+                                onChange={(aFolder) => {
+                                    setFolder(aFolder);
+                                    setErrors({});
+                                    setRefusal(undefined);
+                                }}
                             />
                         </div>
                     ) : null}

@@ -10,6 +10,7 @@ import {
     isLocalTime,
     listStageEntries,
     listStageFiles,
+    listStageFolders,
     listStageGrants,
     listStageLevel,
     listStages,
@@ -215,6 +216,16 @@ describe('one folder of a stage', () => {
         answers({});
         await expect(listStageLevel('SYS.PLC', 'a/b/')).resolves.toMatchObject({ ok: false, unanswered: true });
     });
+});
+
+it('lists every folder of a stage, and none of them when there are too many', async () => {
+    const sSql = "SELECT RELATIVE_PATH FROM READ('@SYS.PLC/', 'stage.recursive=true') WHERE ENTRY_TYPE = 'DIRECTORY'";
+    answers({ [sSql]: rows(['2026/'], ['2026/line a/']) });
+    await expect(listStageFolders('SYS.PLC')).resolves.toEqual({ ok: true, data: ['2026', '2026/line a'] });
+    answers({ [sSql]: rows(...Array.from({ length: 2001 }, (_, i) => [`${i}/`])) });
+    await expect(listStageFolders('SYS.PLC')).resolves.toEqual({ ok: true, data: undefined });
+    answers({ [sSql]: refused('IO_ERROR') });
+    await expect(listStageFolders('SYS.PLC')).resolves.toMatchObject({ ok: false });
 });
 
 it('changes a stage and who may use it, and says why it did not', async () => {

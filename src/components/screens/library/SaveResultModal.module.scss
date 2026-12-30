@@ -107,6 +107,11 @@
     align-items: start;
 }
 
+// its label as near as that of the stage beside it
+.folder.folder {
+    gap: 0;
+}
+
 .name {
     position: relative;
 

@@ -118,6 +118,15 @@ export const resolveOutputOptions = (env: SqlStatementEnv | undefined, aTimeForm
     binaryformat: env?.binaryformat || undefined,
 });
 
+const sqlSource = (aSql: string, env?: SqlStatementEnv) => {
+    const bridgeText = env?.bridge ? `bridge(${tqlSingleQuoted(env.bridge)}),` : '';
+    const useText = env?.use ? `use(${tqlSingleQuoted(env.use)}),` : '';
+    return 'SQL(' + bridgeText + useText + tqlSqlLiteral(aSql) + namedArguments(env?.named) + ')\n';
+};
+
+/** A statement that answers with a message and no rows (COPY): nothing of it to page through. */
+export const sqlExecuteFormatter = (aSql: string, env?: SqlStatementEnv) => `${sqlSource(aSql, env)}JSON()`;
+
 /** basicFormatter
  * @argument aSql       string;
  * @argument aLimit     one-based page number;
@@ -127,20 +136,13 @@ export const resolveOutputOptions = (env: SqlStatementEnv | undefined, aTimeForm
  * @argument env        SqlStatementEnv; // the `-- env:` directives the splitter parsed
  */
 export const sqlBasicFormatter = (aSql: string, aLimit: number, aFormat: string, aTimezone: string, aTake: number = SQL_EDITOR_PAGE_SIZE, env?: SqlStatementEnv) => {
-    const bridgeText = env?.bridge ? `bridge(${tqlSingleQuoted(env.bridge)}),` : '';
-    const useText = env?.use ? `use(${tqlSingleQuoted(env.use)}),` : '';
     // The resolved format still goes through `toJsonSinkTimeFormat` below, not just the toolbar's:
     // a statement asking for `-- env: timeformat=ns` needs `ns.str` for exactly the reason the
     // toolbar does. Skipping it would not misformat the timestamps, it would silently round them.
     const sOutput = resolveOutputOptions(env, aFormat, aTimezone);
     const sBinaryFormat = sOutput.binaryformat ? `, binaryformat(${tqlSingleQuoted(sOutput.binaryformat)})` : '';
     return (
-        'SQL(' +
-        bridgeText +
-        useText +
-        tqlSqlLiteral(aSql) +
-        namedArguments(env?.named) +
-        ')\n' +
+        sqlSource(aSql, env) +
         `DROP(${(aLimit - 1) * aTake})\nTAKE(${aTake})\nJSON(timeformat(` +
         tqlSingleQuoted(toJsonSinkTimeFormat(sOutput.timeformat)) +
         `), tz(` +
